@@ -26,7 +26,7 @@ jobs:
       PAM_TEST_DATABASE_URL: postgresql://pam:pam@localhost:5432/pam_test
       PAM_USAGE_LOG: "0"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
       - name: Install Ollama and the embedding model
         run: |
