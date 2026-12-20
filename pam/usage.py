@@ -42,11 +42,12 @@ def record(kind: str, resp, model: str | None = None) -> Call:
     return record_call(kind, model, from_response(resp))
 
 
-def record_call(kind: str, model: str | None, call: Call, compressed: bool | None = None) -> Call:
+def record_call(kind: str, model: str | None, call: Call, compressed: bool | None = None,
+                score: float | None = None) -> Call:
     """Log one call's token counts (any model, e.g. Jev) to llm_usage. Never raises.
 
     compressed defaults to whether PAM_COMPRESS trims prompts of this kind; Jev passes False
-    because it always gets the untrimmed judge prompt.
+    because it always gets the untrimmed judge prompt. score is Jev's probability of "yes".
     """
     if not config.USAGE_LOG:
         return call
@@ -57,10 +58,10 @@ def record_call(kind: str, model: str | None, call: Call, compressed: bool | Non
 
         with db.connect() as conn:
             conn.execute(
-                "INSERT INTO llm_usage (kind, model, compressed, prompt_tokens, output_tokens, prompt_ms, total_ms) "
-                "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                "INSERT INTO llm_usage (kind, model, compressed, prompt_tokens, output_tokens, prompt_ms, total_ms, score) "
+                "VALUES (%s, %s, %s, %s, %s, %s, %s, %s)",
                 (kind, model or config.CHAT_MODEL, compressed, call.prompt_tokens, call.output_tokens,
-                 call.prompt_ms, call.total_ms),
+                 call.prompt_ms, call.total_ms, score),
             )
     except Exception as e:  # e.g. the table isn't created yet
         log.debug("usage not recorded: %s", e)
