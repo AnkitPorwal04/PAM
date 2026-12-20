@@ -1,5 +1,6 @@
 """The chat agent's tool loop: first with a scripted model, then with the real one."""
 
+import pytest
 from types import SimpleNamespace as NS
 
 from pam import chat
@@ -66,6 +67,7 @@ def test_conversations_remember_then_forget():
     assert conv.get("D1") == []
 
 
+@pytest.mark.chat_model
 def test_real_model_answers_from_memory(clean_db):
     store_pages(clean_db)
     ans = chat.ask(clean_db, "Have I looked into finding similar items in Postgres? Give me the link.")

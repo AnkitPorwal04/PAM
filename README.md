@@ -1,55 +1,16 @@
 # PAM — Personal Assistant Memory
 
-A private, local-first agent that remembers what you work on (web pages, code, files) and nudges you when you start something similar to work you've done before:
+PAM remembers what you work on (the web pages you read, your git commits, the notes in folders you choose) and tells you when you start something you've done before:
 
 > "You did something similar on 12 Oct — here's the link."
 
-This is a **learning project** for building agentic AI hands-on. It starts tiny and adds one idea at a time. Phases 0-5 are in place: setup, browser memory with `pam recall`, the live "you've done this before" agent loop with pop-ups, feedback and an hourly digest, memory of git commits, files in chosen folders and (optionally) terminal history, layered memory (session summaries, daily notes and lasting facts), chat with your memory from Slack, and on-device prompt trimming with JAX that cuts the tokens the model reads.
+You can search it by meaning (`pam recall "that article about postgres indexes"`), ask it questions (`pam ask "what did I work on yesterday?"`), and it writes you a short daily note. **Everything runs on your Mac with local models.** Nothing is sent anywhere unless you turn on an optional add-on. See [PRIVACY.md](PRIVACY.md) for exactly what it captures and keeps.
 
-**Privacy:** see [PRIVACY.md](PRIVACY.md) for what PAM captures, where it's kept and what can leave your machine (only opt-in add-ons). Security reports: [SECURITY.md](SECURITY.md).
+## What you need
 
-## Principles
-
-- Everything runs on your Mac. No cloud LLM sees raw data.
-- No screenshots, screen recording or keylogging. Only structured sources.
-- Hand-written agent loop, no framework (at first).
-
-## Stack
-
-| Piece | Choice |
-|---|---|
-| Language | Python 3.12+ (uv) |
-| Local API | FastAPI on localhost |
-| Storage | Postgres + pgvector |
-| Local models | Ollama: a Qwen chat model sized to your RAM (summarize/judge), `nomic-embed-text` (embeddings) |
-| Capture | Chrome extension (MV3 + Readability.js, allowlist + pause), git post-commit hook, folder watcher (watchdog) |
-| Jobs | APScheduler |
-| Notifications | macOS notifications (terminal-notifier) |
-| Prompt trimming | JAX (`jax.numpy` + `jax.jit`, CPU) for similarity, de-duplication and sentence selection |
-
-## Architecture
-
-```mermaid
-flowchart LR
-  CE[Chrome extension] --> API[FastAPI]
-  GH[git hook] --> API
-  FW[folder watcher] --> API
-  API --> PG[(Postgres + pgvector)]
-  API --> LOOP[Agent loop: embed → search → judge → act]
-  LOOP <--> OL[Ollama]
-  LOOP <--> PG
-  LOOP --> N[macOS pop-up + 👍/👎]
-  N --> PG
-  JOBS[Scheduled jobs: summaries, daily notes, facts] <--> PG
-  JOBS <--> OL
-```
-
-## Memory layers
-
-1. **Raw events**: every page, commit and file (kept ~90 days)
-2. **Session summaries**: every 5–10 minutes
-3. **Daily notes**: once a day
-4. **Lasting facts**: about you and your projects, weekly
+- A Mac with Apple Silicon (M1 or newer). Linux and Windows are planned.
+- [Homebrew](https://brew.sh) and Google Chrome.
+- 8 GB of memory or more (16 GB+ recommended), and 4-20 GB of free disk for the local models (the installer picks a model that fits).
 
 ## Install (macOS, Apple Silicon)
 
@@ -124,11 +85,21 @@ uv run pam setup        # the service runs this checkout and reads its .env
 
 Manual setup without the wizard: `brew install postgresql@18 pgvector ollama`, `brew services start postgresql@18 ollama`, `ollama pull nomic-embed-text` and a chat model, copy `.env.example` to `.env`, then `uv run pam migrate --create` and `uv run pam service install`. Homebrew's `pgvector` is built for Postgres 18 and newer; if an older Homebrew Postgres holds port 5432, stop it first (`brew services stop postgresql@17`).
 
-## Using PAM (Phase 1: browser memory + recall)
+### Try it
+
+After setup, read a couple of pages on an allowed site (for example a Python or MDN docs page), wait a few seconds for the green ✓ on the extension icon, then:
+
+```bash
+pam recall "what I just read about"    # finds it by meaning, not keywords
+pam ask "what did I read today?"       # the chat agent answers from your memory
+pam doctor                             # every piece checked, with a fix for anything broken
+```
+
+## Using PAM
 
 Commands are shown as `pam ...`; in a source checkout type `uv run pam ...`. "Your settings file" is `~/.config/pam/pam.env` (or `.env` in a checkout). Restart PAM after changing it: `pam service restart`.
 
-### 1. The local server
+### The background server
 
 `pam setup` starts it in the background, at every login, restarting if it stops. To run it in a terminal instead while you try things out: `pam service uninstall`, then `pam serve`.
 
@@ -136,16 +107,16 @@ It listens on `http://127.0.0.1:8765` (change with `PAM_PORT`) and only answers 
 
 Every API call needs a local **token**, so web pages you visit can't read or write your memory through this port. Print it with `pam token`. After changing settings, restart with `pam service restart`.
 
-### 2. Load the Chrome extension
+### The Chrome extension
 
-Once the Chrome Web Store listing is live you can install **PAM capture** from there and skip to step 4. Until then, load it by hand:
+`pam setup` prints these steps too. Once the Chrome Web Store listing is live you can install **PAM capture** from there and skip to step 4. Until then, load it by hand:
 
 1. Open `chrome://extensions` in Chrome.
 2. Turn on **Developer mode** (top right).
 3. Click **Load unpacked** and choose `~/.config/pam/chrome-extension` (`pam setup` copies it there; in a checkout you can also pick the `extension/` folder).
 4. Pin **PAM capture** from the puzzle-piece menu so you can see its badge.
 5. **Pair it:** click the icon, open **Settings**, paste the output of `pam token` into **Token** and click **Save**. The popup should say "server running, paired".
-6. **Grant access:** click **Grant access** in the popup so Chrome lets PAM read the sites on your starter allowlist. Chrome asks before PAM can read any site, and PAM can read only the sites you grant. (Upgrading from 0.1? Do this once after reloading the extension.)
+6. **Grant access:** click **Grant access** in the popup so Chrome lets PAM read the sites on your starter allowlist. Chrome asks before PAM can read any site, and PAM can read only the sites you grant.
 
 What it does:
 
@@ -156,7 +127,7 @@ What it does:
 
 The server then cleans each page before saving it: pages under 200 characters are skipped, the same URL is stored at most once per 30 minutes, and anything that looks like an API key, token, private key or `password: ...` is replaced with `[REDACTED]`.
 
-### 3. Search your memory
+### Search your memory
 
 ```bash
 pam recall "that article about vector indexes in postgres"
@@ -165,13 +136,13 @@ pam recall -n 10 -v "rate limiting design"   # more results, with snippets
 
 Results are ranked by meaning (embedding similarity), not by keywords, so describe the page in your own words. The same search is available at `GET /recall?q=...`.
 
-### 4. Ask PAM from Slack (optional)
+### Ask PAM from Slack (optional)
 
-A Slack bot can answer the same searches, and (Phase 5) chat with your memory, so you don't need a terminal. It uses **Socket Mode**: the bot runs inside `pam serve` on your Mac and opens an outgoing connection to Slack, so there's no public URL and no hosting. Your memory stays in your local database; **only the results you ask for (page titles, links and dates) are posted to Slack.**
+A Slack bot can answer the same searches, and chat with your memory, so you don't need a terminal. It uses **Socket Mode**: the bot runs inside `pam serve` on your Mac and opens an outgoing connection to Slack, so there's no public URL and no hosting. Your memory stays in your local database; **only the results you ask for (page titles, links and dates) are posted to Slack.**
 
 In Slack:
 
-- DM the bot a question: _what did I learn about pgvector last week?_ (see [Chat with your memory](#8-chat-with-your-memory-and-self-tuning-alerts-phase-5))
+- DM the bot a question: _what did I learn about pgvector last week?_ (see [Chat with your memory](#chat-with-your-memory-and-alerts-that-learn))
 - DM the bot a quick search: `recall postgres vector indexes`
 - Mention it in a channel: `@PAM what was I doing on Tuesday?` (replies in a thread)
 - Slash command: `/pam recall postgres vector indexes` (only you see the reply)
@@ -208,7 +179,7 @@ PAM_SLACK_ALLOWED_USERS=U01234567   # your member ID: Slack profile → ⋯ → 
 
 **Staying connected.** A watchdog checks the Slack connection every 30 seconds and rebuilds it from scratch if it's down twice in a row, keeps dropping, or the Mac just woke from sleep. If Slack stays unreachable for 10 minutes you get a macOS pop-up, and another when it's back. `curl -s localhost:8765/health` shows `"slack": {"connected": true, ...}`. While the Mac is asleep nothing runs, so messages sent then are answered only if you resend them after it wakes.
 
-### 5. "You've done this before" (the agent loop)
+### "You've done this before" alerts
 
 Every page you capture also runs through a small agent loop in the background (`pam/agent.py`):
 
@@ -234,9 +205,9 @@ Optional extras:
 - `brew install terminal-notifier` makes clicking a macOS pop-up open the old page (without it PAM uses a plain notification). Then allow it in **System Settings → Notifications → terminal-notifier**; until you do, macOS silently drops its pop-ups and PAM falls back to the plain notification. Make sure **Desktop** is ticked and pick an alert style: **Temporary** (a banner that slides away) or **Persistent** (stays until you click). On older macOS these are called Banners and Alerts. Without Desktop, pop-ups only land in Notification Center (click the clock in the menu bar).
 - For the Slack 👍/👎 buttons, turn on **Interactivity & Shortcuts** in your Slack app settings (no URL needed with Socket Mode).
 
-All thresholds are settings and are only the starting point: from Phase 5 your ratings move them (see below). The settings are (`PAM_NOTIFY_SCORE`, `PAM_DIGEST_SCORE`, `PAM_NOTIFY_COOLDOWN_MIN`, `PAM_AGENT_EXCLUDE_HOURS`, `PAM_NOTIFY_CHANNELS`, ...); see `pam/config.py`.
+All thresholds are settings and are only the starting point: your ratings move them (see below). The settings are (`PAM_NOTIFY_SCORE`, `PAM_DIGEST_SCORE`, `PAM_NOTIFY_COOLDOWN_MIN`, `PAM_AGENT_EXCLUDE_HOURS`, `PAM_NOTIFY_CHANNELS`, ...); see `pam/config.py`.
 
-### 6. Code, files and terminal (Phase 3)
+### Git commits, folders and terminal history
 
 Browser pages are only part of your work. PAM can also remember:
 
@@ -267,7 +238,7 @@ PAM_TERMINAL_HISTORY=1           # in settings: import every hour
 
 Search any source with `pam recall`, or just one: `pam recall --source git "rate limiter"`.
 
-### 7. Layered memory (Phase 4)
+### Daily notes and lasting facts
 
 Raw captures are compressed into smaller, more meaningful layers by scheduled jobs inside `pam serve`, all run by the local model:
 
@@ -292,7 +263,7 @@ In Slack, ask the bot `today`, `yesterday` or `facts`.
 
 The model always returns structured JSON (a schema per job) and PAM renders the markdown itself, so notes never come out garbled. Each call is capped in length and time and retried once, so a stuck generation can't hang a job.
 
-### 8. Chat with your memory and self-tuning alerts (Phase 5)
+### Chat with your memory, and alerts that learn
 
 **Chat.** Ask the Slack bot (or `pam ask "..."`) a question in plain words:
 
@@ -331,78 +302,86 @@ PAM_AUTOTUNE=0               # in settings: turn self-tuning off and use the .en
 ```
 
 
-### 9. Token saving with JAX
+## Troubleshooting
 
-Every token the chat model reads costs time on your Mac (and would cost money on a cloud model). PAM now trims each prompt on-device before the model sees it, using small [JAX](https://docs.jax.dev) functions in `pam/compress.py`. No extra model calls are made.
+Start with **`pam doctor`**: it checks Postgres, pgvector, the database tables, Ollama and both models, the token, the background service and the server, and prints the command that fixes each problem. Common ones:
 
-| Prompt | Before | With compression |
-|---|---|---|
-| Judge ("would this past item help now?") | first 1,500 characters of each item | the sentences of each item that overlap the other one, up to 700 characters |
-| 10-minute session summary | up to 40 events, first 500 characters each | near-identical events dropped (cosine ≥ 0.95 on their stored embeddings), then the sentences of each event that match what the block is about, up to 300 characters |
-| Daily note | every session of the day | sessions that repeat an earlier one dropped |
-| Weekly facts | every existing fact | at most 40, the ones closest to this week's notes (picked with maximal marginal relevance) |
-| Chat: `search_memory` (off by default, `PAM_COMPRESS_CHAT=1` to try it) | 240-character snippets | near-duplicate hits dropped; 160 characters relevant to the question |
-| Chat: `read_item` (off by default, `PAM_COMPRESS_CHAT=1` to try it) | first 3,000 characters | the passages that relate to the question, up to 1,200 characters |
-
-How it works: cosine similarity, greedy de-duplication and maximal marginal relevance are written in `jax.numpy` and compiled with `jax.jit` (inputs are padded to a few fixed sizes so each compiles once). Sentences are compared with hashed TF-IDF vectors, which are instant to compute; embedding every sentence with Ollama would cost more time than it saves.
-
-It is on by default, except for chat. Turn it all off with `PAM_COMPRESS=0` in your settings file; the budgets are in `.env.example`.
-
-**Results on my memory** (qwen3.8:27b, December 2026): judge prompts got 37% smaller (943 → 593 tokens on average) with the same decision in 17 of 18 replays (the other went from no alert to a pop-up), and session summary prompts got 31% smaller (625 → 429). Daily notes and facts were unchanged, as there is little to trim at their current size. Trimming chat made the agent look things up more, so it read more tokens overall (5,590 → 6,877 on 5 questions); that is why it is off by default.
-
-**See what it saves.** Every model call's token counts are logged to the `llm_usage` table:
-
-```bash
-pam usage --days 7
-```
-
-`pam usage` also prices the traffic at cloud list prices, as a yardstick (PAM itself calls no paid API). Note that Ollama doesn't count the start of a prompt it has cached from the previous call, so these numbers are a little lower than a cloud API would bill.
-
-**Benchmark on your own memory.** This replays recent judge decisions, session summaries, daily notes, the facts job and a few chat questions twice, with compression off and on, and compares tokens, time and answers. It saves nothing to your memory; results go to `bench-results/` (git-ignored, since they contain snippets of your data). It takes 20-40 minutes with a ~27B model.
-
-```bash
-uv run python scripts/token_bench.py            # options: --judge 16 --sessions 10 --days 3 --chat 5
-```
-
-The full write-up of this experiment is in [docs/jax-experiment.md](docs/jax-experiment.md).
-
-### 10. Alert decisions with Jev (optional, sends data to the cloud)
-
-[Jev](https://typesafe.ai/blog/introducing-system-one-models-and-jev) is TypeSafe's hosted "System One" model. Instead of writing text, it answers typed questions (yes/no, multiple choice, a score) with calibrated probabilities, in well under a second. It's priced per input token ($0.042 per million, Dec 2026), and output is free. In PAM it can make the alert judge's decision ("would this past item help now?"); `pam/jev.py` asks it one yes/no question and uses the probability as the judge score.
-
-**Privacy:** with hosted Jev on, the judge prompt (text from the page you're on and one past page) is sent to TypeSafe's API. Everything else in PAM stays on your Mac. It is off by default, and when it's on the server log says so at every start. See [PRIVACY.md](PRIVACY.md).
-
-**Run it locally instead:** `PAM_JEV_URL` can point to any server that speaks the same `/v1/systemone` API, for example [OpenJev](https://github.com/GitHub30/OpenJev) with a small open model (`openjev serve -m Qwen/Qwen2.5-1.5B-Instruct --host 127.0.0.1 --port 8000 --device mps --dtype float16`, then `PAM_JEV_URL=http://127.0.0.1:8000/v1/systemone` and any non-empty key). Nothing then leaves your Mac. In my tests, small open models (1.5B and 3B) were not accurate enough to gate alerts. Hosted Jev was: as a gate at 0.3 it skipped about half the local judge calls without losing an alert. See docs/jev-experiment.md.
-
-| `PAM_JEV` | What happens |
+| Symptom | Fix |
 |---|---|
-| `off` (default) | the local model judges, as before |
-| `gate` | Jev answers first. Below `PAM_JEV_GATE` (0.15) the item is dropped with no local model call; otherwise the local model judges and writes the reason |
-| `replace` | Jev decides alone; pop-ups say "You looked at <title> on <date>." because Jev writes no text |
+| Extension says "not paired" | Paste the output of `pam token` into the extension's Settings → Token |
+| Extension says "server not running" | `pam service restart`, then check `~/Library/Logs/pam/server.log` |
+| `chat model ... is not pulled` | `ollama pull <model>` (the name `pam doctor` shows) |
+| Postgres won't start, port 5432 busy | Another Postgres is running: `brew services list`, then stop the old one |
+| No pop-ups | System Settings → Notifications: allow notifications for Script Editor (or terminal-notifier) |
 
-If a Jev call fails, PAM uses the local judge for that decision. Jev calls are logged to `llm_usage` with model `jev-…`.
+Still stuck? [Open an issue](../../issues/new/choose) and paste the output of `pam doctor`.
 
-```bash
-# get a key at https://console.typesafe.ai/keys (new signups were paused in late 2026), save it outside the repo, then in your settings file:
-PAM_TYPESAFE_API_KEY_FILE=~/path/outside/the/repo/typesafe-api-key
-PAM_JEV=gate
-```
-
-**Benchmark on your own memory.** Replays recent judge decisions and the hand-labelled pairs from `eval_judge.py` through the local model and Jev and works out gate mode for several gate values:
+## Uninstall
 
 ```bash
-uv run python scripts/jev_bench.py --send --judge 30    # --send confirms that prompts go to TypeSafe
+pam service uninstall                 # stop the background server
+uv tool uninstall pam-memory          # remove the pam command
+dropdb pam                            # delete your memory (can't be undone)
+rm -rf ~/.config/pam ~/Library/Logs/pam
 ```
 
-The write-up of this experiment is in [docs/jev-experiment.md](docs/jev-experiment.md). It combines with JAX trimming: the local judge reads the trimmed prompt, Jev always gets the untrimmed one (that's what was benchmarked).
+Remove the extension from `chrome://extensions`. Postgres and Ollama stay installed for other uses: `brew uninstall postgresql@18 pgvector ollama` removes them (and `ollama rm <model>` frees the model files first).
 
-### Tests
+## Advanced
 
-```bash
-uv run pytest
+- **Token saving with JAX**: PAM trims prompts on-device so the local model reads fewer tokens (about a third less for background jobs). On by default; `pam usage` shows the savings.
+- **Jev**: an optional hosted decision model for alerts. Off by default; it sends page text to the cloud when on.
+
+Both are explained in [docs/advanced.md](docs/advanced.md), with the full experiment write-ups in [docs/](docs/).
+
+## How it works
+
+### Principles
+
+- Everything runs on your Mac. No cloud LLM sees raw data.
+- No screenshots, screen recording or keylogging. Only structured sources.
+- Hand-written agent loop, no framework (at first).
+
+### Stack
+
+| Piece | Choice |
+|---|---|
+| Language | Python 3.12+ (uv) |
+| Local API | FastAPI on localhost |
+| Storage | Postgres + pgvector |
+| Local models | Ollama (or any OpenAI-compatible local server): a Qwen chat model sized to your RAM (summarize/judge), `nomic-embed-text` (embeddings) |
+| Capture | Chrome extension (MV3 + Readability.js, allowlist + pause), git post-commit hook, folder watcher (watchdog) |
+| Jobs | APScheduler |
+| Notifications | macOS notifications (terminal-notifier) |
+| Prompt trimming | JAX (`jax.numpy` + `jax.jit`, CPU; optional, NumPy fallback) for similarity, de-duplication and sentence selection |
+
+### Architecture
+
+```mermaid
+flowchart LR
+  CE[Chrome extension] --> API[FastAPI]
+  GH[git hook] --> API
+  FW[folder watcher] --> API
+  API --> PG[(Postgres + pgvector)]
+  API --> LOOP[Agent loop: embed → search → judge → act]
+  LOOP <--> OL[Ollama]
+  LOOP <--> PG
+  LOOP --> N[macOS pop-up + 👍/👎]
+  N --> PG
+  JOBS[Scheduled jobs: summaries, daily notes, facts] <--> PG
+  JOBS <--> OL
 ```
 
-The tests create a separate `pam_test` database and need Postgres and Ollama running (with `nomic-embed-text` and your chat model pulled). `PAM_JAX=0 uv run pytest` runs the NumPy path of the prompt trimming instead of JAX.
+### Memory layers
+
+1. **Raw events**: every page, commit and file (kept ~90 days)
+2. **Session summaries**: every 5–10 minutes
+3. **Daily notes**: once a day
+4. **Lasting facts**: about you and your projects, weekly
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and how to run the tests. Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately ([SECURITY.md](SECURITY.md)).
 
 ## Project layout
 
@@ -434,25 +413,20 @@ pam/              Python package
   usage.py        token counts of every model call (`llm_usage` table) and cloud-price yardstick
   cli.py          `pam setup`, `doctor`, `update`, `migrate`, `service`, `serve`, `token`, `recall`, `ask`, `tuning`, `today`, `facts`, `memory`, `suggestions`, `feedback`, `digest`, `git`, `history`, `usage`
   config.py       settings from environment / .env
-docs/             write-ups (jax-experiment.md, jev-experiment.md)
+docs/             advanced.md, experiment write-ups, Chrome Web Store listing
 extension/        Chrome extension (Manifest V3); vendor/ holds Readability.js (Apache-2.0)
 scripts/          eval_judge.py, token_bench.py, jev_bench.py; check_setup.py and install_launchd.sh wrap `pam doctor` and `pam service`
 install.sh        the one-line installer (uv + `uv tool install pam-memory` + `pam setup`)
 packaging/        Homebrew formula template
-tests/            pytest suite
+tests/            pytest suite (`uv run pytest`; see CONTRIBUTING.md)
 .env.example      Settings template; copy to .env (git-ignored)
 ```
 
 ## Roadmap
 
-- **Phase 0** ✅: setup (Postgres, pgvector, Ollama, repo)
-- **Phase 1 (v1)** ✅: Chrome capture + `recall "query"` semantic search
-- **Phase 2** ✅: live "you've done this before" loop with judge, rate limit, feedback, hourly digest
-- **Phase 3** ✅: git, folder and terminal sources
-- **Phase 4** ✅: layered memory and retention
-- **Phase 5** ✅: smarter agent (self-tuning thresholds, chat with your memory, tool use)
-- **Token saving** ✅: JAX prompt trimming, token log (`pam usage`) and A/B benchmark
-- **Phase 6**: Slack / Notion / Calendar sources
+- **v0.1** (now): browser, git, folder and terminal memory; "you've done this before" alerts; daily notes and facts; chat with your memory; one-line Mac installer.
+- **v0.2**: a proactive assistant that helps while you work (web lookups, next steps, small side jobs), within a strict nudge budget.
+- **v0.3**: Linux and Windows, if enough people ask for them on the pinned issue.
 
 ## License
 

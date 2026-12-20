@@ -39,6 +39,7 @@ def add(conn, page, days_ago=0):
     return r.id
 
 
+@pytest.mark.chat_model
 def test_similar_page_triggers_notify_then_never_repeats(clean_db, shown):
     past_ids = [add(clean_db, p, days_ago=5) for p in PAST]
 
@@ -56,6 +57,7 @@ def test_similar_page_triggers_notify_then_never_repeats(clean_db, shown):
     assert len(shown) == 1
 
 
+@pytest.mark.chat_model
 def test_unrelated_page_is_dropped(clean_db, shown):
     for p in PAST:
         add(clean_db, p, days_ago=5)
@@ -64,12 +66,14 @@ def test_unrelated_page_is_dropped(clean_db, shown):
     assert shown == []
 
 
+@pytest.mark.chat_model
 def test_recent_pages_are_not_before(clean_db, shown):
     add(clean_db, PAST[0])  # same day: excluded from "you've done this before"
     out = agent.process_event(clean_db, add(clean_db, NOW_SIMILAR))
     assert out.decision == "drop" and out.why == "no similar past items"
 
 
+@pytest.mark.chat_model
 def test_cooldown_turns_second_strong_match_into_digest(clean_db, shown):
     add(clean_db, PAST[0], days_ago=5)
     add(clean_db, ("https://example.com/pgvector-ivfflat", "IVFFlat vs HNSW in pgvector",
@@ -85,6 +89,7 @@ def test_cooldown_turns_second_strong_match_into_digest(clean_db, shown):
     assert len(shown) == 1
 
 
+@pytest.mark.chat_model
 def test_feedback_and_digest(clean_db, shown, monkeypatch):
     from pam import digest
 

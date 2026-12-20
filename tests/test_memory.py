@@ -1,5 +1,6 @@
 """Layered memory end to end, with the real local model."""
 
+import pytest
 from datetime import datetime, timedelta
 
 from pam import events, memory
@@ -26,6 +27,7 @@ def seed(conn, day_offset=1):
     return base
 
 
+@pytest.mark.chat_model
 def test_sessions_daily_note_facts_and_retention(clean_db):
     conn = clean_db
     base = seed(conn)
