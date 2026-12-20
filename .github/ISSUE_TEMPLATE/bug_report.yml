@@ -1,0 +1,30 @@
+name: Bug report
+description: Something in PAM doesn't work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Output of `pam doctor`
+      description: Run `pam doctor` in Terminal and paste the result. It contains no personal data.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Relevant log lines (optional)
+      description: From `~/Library/Logs/pam/server.log`. Check them for anything private before pasting.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: PAM version
+      description: "`uv tool list | grep pam` or the git commit you run"

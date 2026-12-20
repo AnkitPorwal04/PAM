@@ -4,6 +4,7 @@ import os
 import stat
 
 from pam import doctor, migrate, setup_wizard
+from tests.conftest import TEST_DB
 
 
 def test_model_follows_ram():
@@ -25,7 +26,7 @@ def test_migrations_apply_once(db_conn):
     # db_conn's fixture already migrated the test database
     assert migrate.pending(db_conn) == []
     assert [n for n, _ in migrate.available()][0] == "001_events.sql"
-    assert migrate.migrate(db_conn.info.dsn) == []
+    assert migrate.migrate(TEST_DB) == []
 
 
 def test_pending_does_not_write(db_conn):
@@ -35,7 +36,7 @@ def test_pending_does_not_write(db_conn):
     assert len(migrate.pending(db_conn)) == len(migrate.available())
     db_conn.rollback()
     assert db_conn.execute("SELECT to_regclass('schema_migrations')").fetchone()[0] is None
-    assert migrate.migrate(db_conn.info.dsn)  # adopts the old database: applies all, all idempotent
+    assert migrate.migrate(TEST_DB)  # adopts the old database: applies all, all idempotent
     assert migrate.pending(db_conn) == []
 
 

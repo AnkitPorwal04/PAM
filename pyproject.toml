@@ -63,3 +63,8 @@ dev = [
     "jax>=0.12.1",
     "pytest>=9.2.0",
 ]
+
+[tool.pytest.ini_options]
+markers = [
+    "chat_model: needs the chat model in Ollama (slow; CI skips these, run them locally)",
+]
