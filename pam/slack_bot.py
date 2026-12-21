@@ -9,8 +9,8 @@ Ways to ask:
   - mention it anywhere:   @PAM what was I doing on Tuesday?
   - slash command:         /pam recall postgres vector indexes
 A plain question is answered by the chat agent (chat.py), which searches your
-memory with tools. Short commands (recall, recent, status, today, facts,
-tuning, help) answer instantly without the model.
+memory with tools (and the web, if SearXNG is set up). Short commands (recall,
+web, recent, status, today, facts, tuning, help) answer instantly without the model.
 
 Alerts can be rated with their buttons or with a 👍/👎 reaction; ratings tune
 when PAM alerts you (tuning.py).
@@ -35,6 +35,7 @@ HELP = (
     "• Just ask, e.g. _what did I learn about pgvector last week?_ or _what was I doing on Tuesday?_ "
     "Follow-ups work for 30 minutes; `new` starts over.\n"
     "• `recall <describe the page>`: fast list of matching pages, no model\n"
+    "• `web <words>`: search the web through your own SearXNG (if set up); nothing is saved\n"
     "• `recent`: the last 5 things captured\n"
     "• `status`: how much is in memory and when the last capture was\n"
     "• `today` / `yesterday`: your daily note\n"
@@ -60,13 +61,38 @@ def _fmt_hits(query: str, hits: list[events.Hit]) -> str:
     return "\n".join(lines)
 
 
+def _fmt_web(query: str, hits: list) -> str:
+    if not hits:
+        return f"The web search found nothing for “{query}”."
+    lines = [f"*From the web* for “{query}”:"]
+    for i, h in enumerate(hits, 1):
+        title = h.title.replace("|", "¦").replace(">", "›")
+        lines.append(f"{i}. <{h.url}|{title}>  ·  {h.domain}")
+        if h.snippet:
+            lines.append(f"    _{h.snippet[:200]}_")
+    return "\n".join(lines)
+
+
+def web_answer(query: str) -> str:
+    from pam import web
+
+    if not query:
+        return "What should I look up? Try `web pgvector 0.9 release notes`."
+    if not web.enabled():
+        return "Web search isn't set up. Point `PAM_SEARXNG_URL` at your SearXNG (see README, \"Search the web\")."
+    try:
+        return _fmt_web(query, web.search(query))
+    except web.WebSearchError as e:
+        return f"Web search failed: {e}"
+
+
 def _md_to_slack(md: str) -> str:
     """Slack doesn't render markdown headings; turn "## X" into bold lines."""
     return re.sub(r"^#{1,6}\s*(.+)$", r"*\1*", md, flags=re.M)
 
 
 COMMANDS = {"", "help", "?", "status", "recent", "today", "yesterday", "facts", "tuning", "alerts",
-            "recall", "find", "search", "new", "reset"}
+            "recall", "find", "search", "web", "google", "new", "reset"}
 
 
 def is_command(text: str) -> bool:
@@ -85,6 +111,8 @@ def answer(text: str) -> str:
         return HELP
     if cmd in ("new", "reset"):
         return "Okay, starting a fresh conversation."
+    if cmd in ("web", "google"):
+        return web_answer(rest.strip())
     with db.connect() as conn:
         if cmd in ("tuning", "alerts"):
             return tuning.report(conn)
