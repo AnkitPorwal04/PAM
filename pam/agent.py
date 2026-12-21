@@ -11,6 +11,10 @@ function so you can read, test and change it on its own.
                weak -> drop. Every decision is written to `suggestions`.
   5. Learn     your 👍/👎 is stored on the suggestion, and tuning.py nudges
                the thresholds used in steps 2 and 4 (Phase 5)
+
+With PAM_WEB_ALERTS=1, the same event also gets a web check (web_alerts.py):
+"does this already exist on the web?". The pop-up then shows your past work,
+a web result, or both.
 """
 
 import logging
@@ -19,7 +23,7 @@ from datetime import datetime
 
 import psycopg
 
-from pam import config, judge, notify, tuning
+from pam import config, judge, notify, tuning, web_alerts
 
 log = logging.getLogger("pam.agent")
 
@@ -52,6 +56,7 @@ class Outcome:
     suggestion_id: int | None = None
     past: Candidate | None = None
     verdict: judge.Verdict | None = None
+    web: web_alerts.WebAlert | None = None
 
 
 def load_event(conn: psycopg.Connection, event_id: int) -> Event | None:
@@ -153,15 +158,30 @@ def process_event(conn: psycopg.Connection, event_id: int, send: bool = True) ->
     if not candidates:
         # Not recorded: most pages have no close past match, and that's normal.
         log.info("event #%s: no past item above similarity %.2f", event.id, t.min_similarity)
-        return Outcome("drop", "no similar past items")
+        outcome = Outcome("drop", "no similar past items")
+    else:
+        past, verdict, secs = judge_best(event, candidates)
+        decision, why = decide(conn, verdict, t)
+        sid = record(conn, event, past, verdict, decision, why, secs)
+        log.info("event #%s -> %s (suggestion #%s): %s", event.id, decision, sid, why)
+        outcome = Outcome(decision, why, sid, past, verdict)
 
-    past, verdict, secs = judge_best(event, candidates)
-    decision, why = decide(conn, verdict, t)
-    sid = record(conn, event, past, verdict, decision, why, secs)
-    log.info("event #%s -> %s (suggestion #%s): %s", event.id, decision, sid, why)
+    if web_alerts.enabled():
+        outcome.web = web_alerts.check(conn, event.id, event.source, event.title, event.text)
+    if send:
+        show(conn, outcome)
+    return outcome
 
-    if decision == "notify" and send:
-        posted = notify.suggestion(sid, past.title, past.url, past.created_at, verdict.reason)
+
+def show(conn: psycopg.Connection, o: Outcome) -> None:
+    """One pop-up per event: your past work, a web result, or both."""
+    web_hit = o.web.hit if o.web and o.web.decision == "notify" else None
+    web_reason = o.web.verdict.reason if web_hit and o.web.verdict else None
+    if o.decision == "notify":
+        posted = notify.suggestion(o.suggestion_id, o.past.title, o.past.url, o.past.created_at, o.verdict.reason,
+                                   web=web_hit, web_reason=web_reason)
         if posted:
-            conn.execute("UPDATE suggestions SET slack_channel = %s, slack_ts = %s WHERE id = %s", (*posted, sid))
-    return Outcome(decision, why, sid, past, verdict)
+            conn.execute("UPDATE suggestions SET slack_channel = %s, slack_ts = %s WHERE id = %s",
+                         (*posted, o.suggestion_id))
+    elif web_hit:
+        notify.web_suggestion(web_hit.title, web_hit.url, web_reason or "")

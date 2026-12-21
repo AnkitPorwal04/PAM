@@ -58,6 +58,11 @@ def test_search_parses_dedups_and_drops_non_links(web_on):
     assert q["q"] == "pgvector release"
 
 
+def test_tracking_parameters_are_dropped():
+    assert web.strip_tracking("https://a.com/x?srsltid=AY6E&id=3&utm_source=g") == "https://a.com/x?id=3"
+    assert web.strip_tracking("https://a.com/x") == "https://a.com/x"
+
+
 def test_search_respects_limit(web_on):
     assert len(web.search("x", 1, client=searxng())) == 1
 
@@ -221,7 +226,8 @@ def test_setup_starts_docker_when_asked(monkeypatch, tmp_path):
     monkeypatch.setattr(setup_wizard, "port_open", lambda port, *a, **k: port == 8888)  # 8888 taken
     monkeypatch.setattr(setup_wizard.Asker, "confirm", lambda self, q, default=True: True)
     monkeypatch.setattr(setup_wizard, "start_searxng_docker", lambda port: f"http://127.0.0.1:{port}")
-    assert setup_wizard.setup_web(setup_wizard.Asker(yes=False), {}) == {"PAM_SEARXNG_URL": "http://127.0.0.1:8080"}
+    assert setup_wizard.setup_web(setup_wizard.Asker(yes=False), {}) == {"PAM_SEARXNG_URL": "http://127.0.0.1:8080",
+                                                                     "PAM_WEB_ALERTS": "1"}  # yes to both
 
 
 def test_docker_command_binds_localhost_and_writes_json_settings(monkeypatch, tmp_path):

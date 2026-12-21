@@ -13,7 +13,7 @@ memory: they are shown to you (or to the chat model) and then forgotten.
 
 import logging
 from dataclasses import dataclass
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import httpx
 
@@ -88,11 +88,23 @@ def search(query: str, limit: int | None = None, *, time_range: str | None = Non
     return parse(data, limit)
 
 
+_TRACKING = ("utm_", "srsltid", "fbclid", "gclid", "mc_eid")
+
+
+def strip_tracking(url: str) -> str:
+    """Drop tracking parameters search engines and newsletters add (utm_*, srsltid, ...)."""
+    parts = urlparse(url)
+    if not parts.query:
+        return url
+    keep = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if not k.lower().startswith(_TRACKING)]
+    return urlunparse(parts._replace(query=urlencode(keep)))
+
+
 def parse(data: dict, limit: int) -> list[WebResult]:
     out: list[WebResult] = []
     seen: set[str] = set()
     for item in data.get("results") or []:
-        url = (item.get("url") or "").strip()
+        url = strip_tracking((item.get("url") or "").strip())
         if not url.startswith(("http://", "https://")) or url in seen:
             continue
         seen.add(url)

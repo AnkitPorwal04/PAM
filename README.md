@@ -241,6 +241,17 @@ Optional extras:
 
 All thresholds are settings and are only the starting point: your ratings move them (see below). The settings are (`PAM_NOTIFY_SCORE`, `PAM_DIGEST_SCORE`, `PAM_NOTIFY_COOLDOWN_MIN`, `PAM_AGENT_EXCLUDE_HOURS`, `PAM_NOTIFY_CHANNELS`, ...); see `pam/config.py`.
 
+#### "This already exists on the web" (optional)
+
+With [web search](#search-the-web-optional-via-your-own-searxng) set up and `PAM_WEB_ALERTS=1`, the same loop also asks whether *someone else* has done what you're working on (`pam/web_alerts.py`):
+
+1. **Query**: the local model turns your commit or file into a short, generic search, like `debounce search input React AbortController`. It's told to leave out names, repos, paths, people and anything confidential, and a rule-based pass then strips whatever still looks private (paths, URLs, emails, hashes, key prefixes). If there's nothing generic to search for, such as meeting notes, nothing is sent.
+2. **Search**: only that query goes to your SearXNG.
+3. **Judge**: the local model reads the results and says whether one is genuinely the same thing (a library, guide or answer you could reuse), with a score.
+4. **Act**: at 0.75 or above you get a pop-up, either on its own (🌐 *Similar on the web*) or inside the "you did this before" pop-up when both match.
+
+It looks at git commits and watched files by default (`PAM_WEB_ALERT_SOURCES=git,file`; add `browser` for pages too). It's rate-limited to 6 searches an hour (`PAM_WEB_ALERT_MAX_PER_HOUR`) and one web pop-up an hour (`PAM_WEB_ALERT_COOLDOWN_MIN`), and never shows the same page twice. `pam suggestions --web` lists every check: the query sent, the result picked and why. Web pages are never saved to your memory. `pam setup` asks whether to turn it on.
+
 ### Git commits, folders and terminal history
 
 Browser pages are only part of your work. PAM can also remember:
@@ -436,6 +447,7 @@ pam/              Python package
   slack_bot.py    Slack bot over Socket Mode: chat, commands, 👍/👎 buttons and reactions
   chat.py         chat with your memory: tool-calling loop over local tools
   web.py          optional web search through your own SearXNG (nothing saved to memory)
+  web_alerts.py   optional "this already exists on the web" check in the agent loop
   tuning.py       self-tuning alert thresholds from your ratings
   agent.py        the agent loop: retrieve -> judge -> act, decisions saved to `suggestions`
   judge.py        LLM-as-judge prompt with strict JSON output

@@ -108,22 +108,55 @@ def note(message: str) -> None:
             log.exception("Slack note failed")
 
 
+def _web_block(web, reason: str | None) -> dict:
+    text = f"🌐 *Similar on the web:* {slack_link(web.title, web.url)} · {web.domain}"
+    if reason:
+        text += f"\n{reason}"
+    return {"type": "section", "text": {"type": "mrkdwn", "text": text}}
+
+
 def suggestion(suggestion_id: int, title: str | None, url: str | None, when: datetime,
-               reason: str) -> tuple[str, str] | None:
-    """A strong match: pop up now. Returns the Slack (channel, ts) if posted there."""
+               reason: str, web=None, web_reason: str | None = None) -> tuple[str, str] | None:
+    """A strong match: pop up now. Returns the Slack (channel, ts) if posted there.
+
+    web: an optional web.WebResult for the same work, shown under your own past item.
+    """
     if "macos" in config.NOTIFY_CHANNELS:
-        macos(f"PAM: you did something similar on {_when(when)}", f"{title or url}\n{reason}", url)
+        extra = f"\nAlso on the web: {web.title}" if web else ""
+        macos(f"PAM: you did something similar on {_when(when)}", f"{title or url}\n{reason}{extra}", url)
     if "slack" in config.NOTIFY_CHANNELS and (client := _slack_client()):
         text = f"🧠 *You did something similar on {_when(when)}:* {slack_link(title, url)}\n{reason}"
+        blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
+        if web:
+            blocks.append(_web_block(web, web_reason))
         try:
             return _post(
                 client,
                 text=f"You did something similar on {_when(when)}: {title}",
-                blocks=[{"type": "section", "text": {"type": "mrkdwn", "text": text}}, feedback_buttons(suggestion_id)],
+                blocks=blocks + [feedback_buttons(suggestion_id)],
             )
         except Exception:
             log.exception("Slack notification failed")
     return None
+
+
+def web_suggestion(title: str, url: str, reason: str) -> None:
+    """Nothing in your memory, but this already exists on the web."""
+    from urllib.parse import urlparse
+
+    if "macos" in config.NOTIFY_CHANNELS:
+        macos("PAM: similar on the web", f"{title}\n{reason}", url)
+    if "slack" in config.NOTIFY_CHANNELS and (client := _slack_client()):
+        domain = urlparse(url).netloc.removeprefix("www.")
+        text = f"🌐 *Similar on the web:* {slack_link(title, url)} · {domain}\n{reason}"
+        try:
+            client.chat_postMessage(channel=config.SLACK_NOTIFY_USER, unfurl_links=False,
+                                    text=f"Similar on the web: {title}",
+                                    blocks=[{"type": "section", "text": {"type": "mrkdwn", "text": text}},
+                                            {"type": "context", "elements": [{"type": "mrkdwn", "text":
+                                             "_Nothing like this in your memory. Web alerts: `PAM_WEB_ALERTS`._"}]}])
+        except Exception:
+            log.exception("Slack web notification failed")
 
 
 def digest(items: list[dict]) -> tuple[str, str] | None:
