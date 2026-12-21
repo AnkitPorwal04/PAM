@@ -9,10 +9,12 @@ What it does, in order (each step is skipped when it's already done):
   5. writes ~/.config/pam/pam.env
   6. creates the database and its tables
   7. asks which extra sources to remember (folders, terminal history)
-  8. installs the background service and waits for the server
-  9. prints the Chrome extension steps and your pairing token
+  8. optional web search: finds a SearXNG you already run, or starts one in Docker if you say yes
+  9. installs the background service and waits for the server
+ 10. prints the Chrome extension steps and your pairing token
 
-Nothing leaves your machine except the downloads from Homebrew and Ollama.
+Nothing leaves your machine except the downloads from Homebrew, Ollama and (if you
+choose web search) Docker Hub.
 Run it again any time: it keeps what you have and fixes what's missing.
 """
 
@@ -33,6 +35,10 @@ MODEL_TIERS = [  # (min RAM in GB, model, approx download)
 ]
 EMBED_SIZE = "about 0.3 GB"
 PG_FORMULA = "postgresql@18"
+STEPS = 10
+SEARXNG_IMAGE = "searxng/searxng:latest"
+SEARXNG_CONTAINER = "pam-searxng"
+SEARXNG_PORTS = (8888, 8080)   # where a SearXNG usually listens; the first is also where we start ours
 
 
 class SetupError(Exception):
@@ -46,7 +52,7 @@ def say(msg: str = "") -> None:
 
 
 def step(n: int, title: str) -> None:
-    say(f"\n[{n}/9] {title}")
+    say(f"\n[{n}/{STEPS}] {title}")
 
 
 def run(cmd: list[str], check: bool = True, quiet: bool = False) -> subprocess.CompletedProcess:
@@ -237,6 +243,84 @@ def setup_sources(ask: Asker, env: dict[str, str]) -> dict[str, str]:
     return out
 
 
+def searxng_works(url: str) -> bool:
+    """True if a SearXNG at url answers a JSON search (the format PAM needs)."""
+    from pam import web
+
+    return web.status_at(url)
+
+
+def find_searxng() -> str | None:
+    for port in SEARXNG_PORTS:
+        url = f"http://127.0.0.1:{port}"
+        if port_open(port) and searxng_works(url):
+            return url
+    return None
+
+
+def searxng_settings() -> str:
+    """A minimal settings.yml: SearXNG's defaults plus JSON output, local use, no rate limiter."""
+    import secrets
+
+    return (
+        "# Written by `pam setup` for PAM's web search. SearXNG docs: https://docs.searxng.org\n"
+        "use_default_settings: true\n"
+        "general:\n  instance_name: PAM search\n"
+        f"server:\n  secret_key: \"{secrets.token_hex(32)}\"\n  limiter: false\n  image_proxy: false\n"
+        "search:\n  safe_search: 1\n  formats:\n    - html\n    - json\n"
+    )
+
+
+def docker_ready() -> bool:
+    return bool(shutil.which("docker")) and run(["docker", "info"], check=False, quiet=True).returncode == 0
+
+
+def start_searxng_docker(port: int = SEARXNG_PORTS[0]) -> str:
+    """Run SearXNG in Docker on 127.0.0.1:port, restarting with Docker. Returns its URL."""
+    conf = os.path.join(config.CONFIG_DIR, "searxng")
+    os.makedirs(conf, mode=0o700, exist_ok=True)
+    settings = os.path.join(conf, "settings.yml")
+    if not os.path.exists(settings):
+        with open(settings, "w") as f:
+            f.write(searxng_settings())
+    run(["docker", "rm", "-f", SEARXNG_CONTAINER], check=False, quiet=True)
+    run(["docker", "run", "-d", "--name", SEARXNG_CONTAINER, "--restart", "unless-stopped",
+         "-p", f"127.0.0.1:{port}:8080", "-v", f"{conf}:/etc/searxng", SEARXNG_IMAGE])
+    url = f"http://127.0.0.1:{port}"
+    end = time.monotonic() + 60
+    while time.monotonic() < end:
+        if port_open(port) and searxng_works(url):
+            return url
+        time.sleep(1)
+    raise SetupError(f"SearXNG didn't answer at {url}. See `docker logs {SEARXNG_CONTAINER}`.")
+
+
+def setup_web(ask: Asker, env: dict[str, str]) -> dict[str, str]:
+    """Optional web search. Returns the settings to write ({} = leave as is)."""
+    current = env.get("PAM_SEARXNG_URL")
+    if current and searxng_works(current):
+        say(f"  ok  web search through SearXNG at {current}")
+        return {}
+    if current:
+        say(f"  PAM_SEARXNG_URL={current} doesn't answer JSON searches.")
+    if found := find_searxng():
+        if ask.confirm(f"Found SearXNG at {found}. Use it so PAM can search the web?", default=True):
+            say(f"  ok  web search through {found} (only search words leave this Mac)")
+            return {"PAM_SEARXNG_URL": found}
+        return {}
+    say("  PAM can look things up online through SearXNG, a private metasearch engine you run yourself.")
+    say("  Only your search words leave this Mac; web results are never saved to memory.")
+    if docker_ready():
+        port = next((p for p in SEARXNG_PORTS + (8889, 8890) if not port_open(p)), None)
+        if port and ask.confirm(f"Start SearXNG in Docker on 127.0.0.1:{port}? (downloads about 0.2 GB)",
+                                default=False):
+            url = start_searxng_docker(port)
+            say(f"  ok  SearXNG running at {url} (container {SEARXNG_CONTAINER}, restarts with Docker)")
+            return {"PAM_SEARXNG_URL": url}
+    say("  skipped. To add it later, see README \"Search the web\", then run `pam setup` again.")
+    return {}
+
+
 def extension_dir() -> str | None:
     """Copy the Chrome extension to ~/.config/pam/chrome-extension (a path that survives upgrades)."""
     from pam import service
@@ -307,7 +391,11 @@ def main(yes: bool = False, model: str | None = None, use_brew: bool = True, ser
         if extra:
             write_env(env_path, extra)
 
-        step(8, "Background service")
+        step(8, "Web search (optional)")
+        if web_values := setup_web(ask, env):
+            write_env(env_path, web_values)
+
+        step(9, "Background service")
         token = config.api_token()
         if service_install and sys.platform == "darwin":
             service.install()
@@ -318,7 +406,7 @@ def main(yes: bool = False, model: str | None = None, use_brew: bool = True, ser
         else:
             say("  skipped: start PAM with `pam serve`")
 
-        step(9, "Chrome extension")
+        step(10, "Chrome extension")
         ext = extension_dir()
         say("  1. Open chrome://extensions and turn on Developer mode (top right).")
         say(f"  2. Click 'Load unpacked' and choose: {ext or 'the extension/ folder of the PAM repo'}")
@@ -334,4 +422,6 @@ def main(yes: bool = False, model: str | None = None, use_brew: bool = True, ser
 
     say("\nDone. Browse as usual; PAM tells you when you're repeating past work.")
     say("Try: pam recall \"something you read today\"   |   pam ask \"what did I do yesterday?\"   |   pam doctor")
+    if read_env(env_path).get("PAM_SEARXNG_URL") or os.getenv("PAM_SEARXNG_URL"):
+        say("     pam web \"anything\"   |   pam recall --web \"...\"   (web search is on)")
     return 0

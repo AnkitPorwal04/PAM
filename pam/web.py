@@ -108,6 +108,16 @@ def parse(data: dict, limit: int) -> list[WebResult]:
     return out
 
 
+def status_at(url: str, timeout: float = 5) -> bool:
+    """True if a SearXNG at url answers a JSON search. For setup and doctor, before PAM_SEARXNG_URL is set."""
+    try:
+        r = httpx.get(url.rstrip("/") + "/search", params={"q": "searxng", "format": "json"}, timeout=timeout,
+                      headers={"X-Forwarded-For": "127.0.0.1", "X-Real-IP": "127.0.0.1"})
+        return r.status_code == 200 and isinstance(r.json().get("results"), list)
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return False
+
+
 def status(client: httpx.Client | None = None) -> tuple[bool, str]:
     """(ok, detail) for `pam doctor`: one real query, so we know JSON works end to end."""
     try:

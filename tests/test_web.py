@@ -184,3 +184,94 @@ def test_cli_web_when_off(web_off, capsys):
     with pytest.raises(SystemExit) as done:
         cli.main(["web", "x"])
     assert done.value.code == 1 and "PAM_SEARXNG_URL" in capsys.readouterr().out
+
+
+# --- pam setup, pam doctor, GET /web --------------------------------------------
+
+from pam import doctor, setup_wizard  # noqa: E402
+
+
+def test_setup_keeps_a_working_url(monkeypatch, capsys):
+    monkeypatch.setattr(setup_wizard, "searxng_works", lambda url: True)
+    assert setup_wizard.setup_web(setup_wizard.Asker(yes=True), {"PAM_SEARXNG_URL": "http://127.0.0.1:8888"}) == {}
+    assert "ok  web search" in capsys.readouterr().out
+
+
+def test_setup_uses_a_running_searxng(monkeypatch):
+    monkeypatch.setattr(setup_wizard, "port_open", lambda port, *a, **k: port == 8080)
+    monkeypatch.setattr(setup_wizard, "searxng_works", lambda url: url.endswith(":8080"))
+    out = setup_wizard.setup_web(setup_wizard.Asker(yes=True), {})
+    assert out == {"PAM_SEARXNG_URL": "http://127.0.0.1:8080"}
+
+
+def test_setup_never_starts_docker_without_a_yes(monkeypatch, capsys):
+    """--yes takes defaults, and starting a container defaults to no."""
+    monkeypatch.setattr(setup_wizard, "find_searxng", lambda: None)
+    monkeypatch.setattr(setup_wizard, "docker_ready", lambda: True)
+    monkeypatch.setattr(setup_wizard, "port_open", lambda *a, **k: False)
+    started = []
+    monkeypatch.setattr(setup_wizard, "start_searxng_docker", lambda port: started.append(port))
+    assert setup_wizard.setup_web(setup_wizard.Asker(yes=True), {}) == {}
+    assert started == [] and "skipped" in capsys.readouterr().out
+
+
+def test_setup_starts_docker_when_asked(monkeypatch, tmp_path):
+    monkeypatch.setattr(setup_wizard, "find_searxng", lambda: None)
+    monkeypatch.setattr(setup_wizard, "docker_ready", lambda: True)
+    monkeypatch.setattr(setup_wizard, "port_open", lambda port, *a, **k: port == 8888)  # 8888 taken
+    monkeypatch.setattr(setup_wizard.Asker, "confirm", lambda self, q, default=True: True)
+    monkeypatch.setattr(setup_wizard, "start_searxng_docker", lambda port: f"http://127.0.0.1:{port}")
+    assert setup_wizard.setup_web(setup_wizard.Asker(yes=False), {}) == {"PAM_SEARXNG_URL": "http://127.0.0.1:8080"}
+
+
+def test_docker_command_binds_localhost_and_writes_json_settings(monkeypatch, tmp_path):
+    monkeypatch.setattr(config, "CONFIG_DIR", str(tmp_path))
+    cmds = []
+    monkeypatch.setattr(setup_wizard, "run", lambda cmd, **k: cmds.append(cmd) or NS(returncode=0))
+    monkeypatch.setattr(setup_wizard, "port_open", lambda *a, **k: True)
+    monkeypatch.setattr(setup_wizard, "searxng_works", lambda url: True)
+    assert setup_wizard.start_searxng_docker(8889) == "http://127.0.0.1:8889"
+    docker_run = cmds[-1]
+    assert docker_run[:3] == ["docker", "run", "-d"] and "127.0.0.1:8889:8080" in docker_run
+    settings = (tmp_path / "searxng" / "settings.yml").read_text()
+    assert "- json" in settings and "limiter: false" in settings and "secret_key" in settings
+    assert setup_wizard.searxng_settings() != setup_wizard.searxng_settings()  # a fresh secret each time
+
+
+def test_status_at_needs_json(monkeypatch):
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(200, json=SEARXNG))
+    assert web.status_at("http://127.0.0.1:8888")
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: httpx.Response(403, text="Forbidden"))
+    assert not web.status_at("http://127.0.0.1:8888")
+
+    def down(*a, **k):
+        raise httpx.ConnectError("refused")
+    monkeypatch.setattr(httpx, "get", down)
+    assert not web.status_at("http://127.0.0.1:8888")
+
+
+def test_doctor_web(monkeypatch, web_off):
+    monkeypatch.setattr(setup_wizard, "find_searxng", lambda: "http://127.0.0.1:8888")
+    r = doctor.check_web()
+    assert r.status == "warn" and "PAM_SEARXNG_URL=http://127.0.0.1:8888" in r.fix
+    monkeypatch.setattr(setup_wizard, "find_searxng", lambda: None)
+    assert doctor.check_web().status == "ok"
+    monkeypatch.setattr(config, "SEARXNG_URL", "http://127.0.0.1:8888")
+    monkeypatch.setattr(web, "status", lambda: (False, "can't reach SearXNG"))
+    assert doctor.check_web().status == "fail"
+    monkeypatch.setattr(config, "SEARXNG_URL", "https://searx.example.org")
+    assert any(r.status == "warn" and "not this machine" in r.detail for r in doctor.check_privacy())
+
+
+def test_api_web(monkeypatch, web_off):
+    from fastapi.testclient import TestClient
+
+    from pam import server
+
+    c = TestClient(server.app, headers={"X-PAM-Token": "test-token"})
+    assert c.get("/web", params={"q": "x"}).status_code == 404
+    monkeypatch.setattr(config, "SEARXNG_URL", "http://127.0.0.1:8888")
+    monkeypatch.setattr(web, "search", lambda q, limit: web.parse(SEARXNG, limit))
+    r = c.get("/web", params={"q": "pgvector", "limit": 1})
+    assert r.status_code == 200 and r.json()[0]["site"] == "postgresql.org"
+    assert TestClient(server.app).get("/web", params={"q": "x"}).status_code == 401

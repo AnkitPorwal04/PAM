@@ -4,7 +4,7 @@
 # 1. installs uv (Astral's Python tool manager) if it's missing
 # 2. installs PAM as a command-line tool: uv tool install pam-memory
 # 3. runs `pam setup`, which installs Postgres + pgvector and Ollama with Homebrew,
-#    downloads the models, and starts PAM in the background
+#    downloads the models, offers optional web search (SearXNG), and starts PAM in the background
 #
 # Read it first if you like: every step prints what it runs. Re-running it is safe.
 set -euo pipefail
