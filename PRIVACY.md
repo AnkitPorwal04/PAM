@@ -31,9 +31,10 @@ The local server listens on `127.0.0.1` only, answers only to `localhost` host n
 | Add-on | What is sent | Where |
 |---|---|---|
 | **Slack bot** (off unless you add Slack tokens) | Alerts (title, link, date and a one-line reason) and answers to the questions you ask the bot. Answers can quote or summarise items from your memory. | Your own Slack workspace, through your own Slack app |
+| **Web search** (off unless you set `PAM_SEARXNG_URL`) | The search words of `pam web`, `recall --web`, Slack `web`, and searches the chat agent decides to run. Never items from your memory; the agent is told to search with general words. Web results are shown, not saved. | Your own SearXNG (normally on this Mac), which forwards the words to the public search engines it is set up to use |
 | **Hosted Jev** (`PAM_JEV=gate` or `replace`, off by default) | For each alert decision: text from the page you're on and one past item (the judge prompt) | TypeSafe's API (`api.typesafe.ai`), under TypeSafe's own terms |
 
-When Jev is on, the server log says so every time it starts. To keep everything on your machine, leave Slack unconfigured and `PAM_JEV=off` (the default).
+When Jev is on, the server log says so every time it starts. To keep everything on your machine, leave Slack unconfigured, `PAM_SEARXNG_URL` empty and `PAM_JEV=off` (the defaults).
 
 The Ollama and Homebrew installs, model downloads and `uv sync` download software from the internet but send none of your memory.
 

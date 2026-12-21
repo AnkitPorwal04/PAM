@@ -8,7 +8,8 @@ arguments, reads the results, and repeats until it can answer. That loop is
 the whole "agent": ~40 lines in `ask`.
 
 Everything stays on your Mac: the model runs locally (Ollama or another local server), the tools read local
-Postgres, and only the final answer goes to Slack.
+Postgres, and only the final answer goes to Slack. The one exception is the optional search_web tool,
+offered only when PAM_SEARXNG_URL is set: it sends search words (never memory) to your own SearXNG.
 """
 
 import json
@@ -20,7 +21,7 @@ from datetime import date, datetime, timedelta
 
 import psycopg
 
-from pam import compress, config, events, memory, models, usage
+from pam import compress, config, events, memory, models, usage, web
 
 log = logging.getLogger("pam.chat")
 
@@ -32,7 +33,7 @@ How to work:
 - Search before answering. Try a second search with other words if the first finds nothing useful.
 - For "what did I do on/last <day>" use daily_note or activity. For "what do you know about me" use facts.
 - Use read_item to read the full text of a promising hit before quoting details from it.
-- If the tools don't have it, say so plainly. Never invent pages, dates or links.
+- If the tools don't have it, say so plainly. Never invent pages, dates or links.{web_rules}
 
 How to answer (this goes to Slack):
 - Short: 1-6 sentences or a few bullets. Talk to the person as "you".
@@ -40,6 +41,12 @@ How to answer (this goes to Slack):
 - Use *bold* for emphasis (Slack style), not **bold** or # headings.
 
 Today is {today}. The person's local time is {now}."""
+
+WEB_RULES = """
+- Your memory comes first. Use search_web only for things memory can't know: news, current versions,
+  prices, docs, or when the person asks you to look online. Never put private details from memory
+  into a web search; search with general words.
+- Say which parts came from the web, and link each web source as <url|title>."""
 
 
 # The question being answered, so tools can trim what they return to what matters for it.
@@ -121,6 +128,18 @@ def tool_facts(conn, subject: str | None = None) -> list[dict]:
     return [{"kind": k, "subject": s, "fact": st, "last_seen": str(ls)} for k, s, st, ls in rows]
 
 
+def tool_search_web(conn, query: str, limit: int = 5, time_range: str | None = None) -> list[dict] | dict:
+    """The live web, through the person's own SearXNG. Results are not saved to memory."""
+    try:
+        hits = web.search(query, min(int(limit), 8), time_range=time_range)
+    except web.WebSearchError as e:
+        return {"error": str(e)}
+    if not hits:
+        return {"results": [], "note": "the web search found nothing; try other words"}
+    return [{"title": h.title, "url": h.url, "site": h.domain, "snippet": h.snippet[:300],
+             **({"published": h.published[:10]} if h.published else {})} for h in hits]
+
+
 TOOLS = {
     "search_memory": (tool_search_memory, "Search everything PAM remembers (pages, commits, files, terminal, "
                       "work-session summaries) by meaning. Returns ids, titles, links, dates and snippets.",
@@ -136,19 +155,31 @@ TOOLS = {
                                       "project": ("string", "optional project name")}, []),
     "facts": (tool_facts, "Lasting facts PAM has learned about the person, their projects, tools and "
               "preferences.", {"subject": ("string", "optional filter, e.g. a project name")}, []),
+    "search_web": (tool_search_web, "Search the live web (current news, docs, versions, prices). Use it "
+                   "only when memory can't answer or the person asks to look online.",
+                   {"query": ("string", "what to look for, in general words (no private details)"),
+                    "limit": ("integer", "how many results, default 5"),
+                    "time_range": ("string", "optional: day, week, month or year")}, ["query"]),
 }
+# Tools that are offered only when their add-on is configured.
+OPTIONAL = {"search_web": web.enabled}
 
 
-def tool_schemas() -> list[dict]:
+def available(use_web: bool = True) -> list[str]:
+    return [n for n in TOOLS if n not in OPTIONAL or (OPTIONAL[n]() and (use_web or n != "search_web"))]
+
+
+def tool_schemas(names: list[str] | None = None) -> list[dict]:
+    names = available() if names is None else names
     return [{"type": "function", "function": {
         "name": name, "description": desc,
         "parameters": {"type": "object", "required": req,
                        "properties": {k: {"type": t, "description": d} for k, (t, d) in props.items()}}}}
-        for name, (_, desc, props, req) in TOOLS.items()]
+        for name, (_, desc, props, req) in TOOLS.items() if name in names]
 
 
-def run_tool(conn, name: str, args: dict) -> str:
-    if name not in TOOLS:
+def run_tool(conn, name: str, args: dict, allowed: list[str] | None = None) -> str:
+    if name not in (available() if allowed is None else allowed):
         return json.dumps({"error": f"unknown tool {name}"})
     fn = TOOLS[name][0]
     try:
@@ -176,30 +207,34 @@ class Answer:
 
 
 def ask(conn: psycopg.Connection, question: str, history: list[dict] | None = None,
-        chat=None, max_steps: int | None = None) -> Answer:
+        chat=None, max_steps: int | None = None, use_web: bool = True) -> Answer:
     """Answer one question. history: earlier {"role", "content"} turns of this conversation.
 
     chat: the model call, replaceable in tests (defaults to the configured model server).
+    use_web: offer the search_web tool when web search is configured (False = memory only).
     """
     chat = chat or models.chat
     max_steps = max_steps or config.CHAT_MAX_STEPS
     start = time.monotonic()
     now = datetime.now().astimezone()
-    messages: list = [{"role": "system", "content": SYSTEM.format(today=f"{now:%A %d %B %Y}", now=f"{now:%H:%M}")}]
+    names = available(use_web)
+    rules = WEB_RULES if "search_web" in names else ""
+    messages: list = [{"role": "system", "content": SYSTEM.format(
+        today=f"{now:%A %d %B %Y}", now=f"{now:%H:%M}", web_rules=rules)}]
     messages += history or []
     messages.append({"role": "user", "content": question})
     steps: list[tuple[str, dict]] = []
     token = _question.set(question)
     try:
-        return _loop(conn, chat, messages, steps, max_steps, start)
+        return _loop(conn, chat, messages, steps, max_steps, start, names)
     finally:
         _question.reset(token)
 
 
-def _loop(conn, chat, messages: list, steps: list, max_steps: int, start: float) -> Answer:
+def _loop(conn, chat, messages: list, steps: list, max_steps: int, start: float, names: list[str]) -> Answer:
     for step in range(max_steps + 1):
         last = step == max_steps
-        resp = chat(model=config.CHAT_MODEL, messages=messages, tools=None if last else tool_schemas(),
+        resp = chat(model=config.CHAT_MODEL, messages=messages, tools=None if last else tool_schemas(names),
                     think=False, options={"temperature": 0.2, "num_predict": 1024})
         usage.record("chat", resp)
         msg = resp.message
@@ -212,7 +247,7 @@ def _loop(conn, chat, messages: list, steps: list, max_steps: int, start: float)
             name, args = call.function.name, dict(call.function.arguments or {})
             steps.append((name, args))
             log.info("chat tool %s(%s)", name, args)
-            messages.append({"role": "tool", "tool_name": name, "content": run_tool(conn, name, args)})
+            messages.append({"role": "tool", "tool_name": name, "content": run_tool(conn, name, args, names)})
     raise AssertionError("unreachable")
 
 

@@ -112,13 +112,44 @@ def cmd_token(args: argparse.Namespace) -> None:
     print(config.api_token())
 
 
+def _print_web(query: str, limit: int, time_range: str | None = None, verbose: bool = True) -> int:
+    """Print web results; returns 1 if web search failed (so the command can exit non-zero)."""
+    from pam import web
+
+    try:
+        hits = web.search(query, limit, time_range=time_range)
+    except web.WebSearchError as e:
+        print(f"Web search unavailable: {e}")
+        return 1
+    if not hits:
+        print("The web search found nothing.")
+    for i, h in enumerate(hits, 1):
+        print(f"{i}. {h.title}")
+        print(f"   {h.domain}" + (f" · {h.published[:10]}" if h.published else ""))
+        print(f"   {h.url}")
+        if verbose and h.snippet:
+            print(f"   {h.snippet}")
+        print()
+    return 0
+
+
+def cmd_web(args: argparse.Namespace) -> None:
+    sys.exit(_print_web(" ".join(args.query), args.limit, args.time, verbose=not args.quiet))
+
+
 def cmd_recall(args: argparse.Namespace) -> None:
     from pam import db, events
 
+    query = " ".join(args.query)
     with db.connect() as conn:
-        hits = events.search_memory(conn, " ".join(args.query), limit=args.limit, source=args.source)
+        hits = events.search_memory(conn, query, limit=args.limit, source=args.source)
+    if args.web:
+        print("From your memory\n")
     if not hits:
         print("No memories yet. Browse some allowlisted pages with the extension on.")
+        if args.web:
+            print("\nFrom the web\n")
+            _print_web(query, args.limit, verbose=args.verbose)
         return
     for i, h in enumerate(hits, 1):
         when = h.created_at.astimezone().strftime("%a %d %b %Y, %H:%M")
@@ -131,6 +162,9 @@ def cmd_recall(args: argparse.Namespace) -> None:
         if args.verbose or h.source == "session":
             print(f"   {h.snippet.replace(chr(10), ' ')}…")
         print()
+    if args.web:
+        print("From the web\n")
+        _print_web(query, args.limit, verbose=args.verbose)
 
 
 def cmd_suggestions(args: argparse.Namespace) -> None:
@@ -250,7 +284,7 @@ def cmd_ask(args: argparse.Namespace) -> None:
     from pam import chat, db
 
     with db.connect() as conn:
-        ans = chat.ask(conn, " ".join(args.question))
+        ans = chat.ask(conn, " ".join(args.question), use_web=not args.no_web)
     print(ans.text)
     if ans.steps:
         print(f"\n(looked at: {ans.trace()} · {ans.seconds:.0f}s)")
@@ -312,10 +346,19 @@ def main(argv: list[str] | None = None) -> None:
     p_recall.add_argument("-n", "--limit", type=int, default=5)
     p_recall.add_argument("--source", choices=["browser", "git", "file", "terminal", "manual", "session"])
     p_recall.add_argument("-v", "--verbose", action="store_true", help="show a text snippet")
+    p_recall.add_argument("-w", "--web", action="store_true", help="also search the web (needs PAM_SEARXNG_URL)")
     p_recall.set_defaults(func=cmd_recall)
+
+    p_web = sub.add_parser("web", help="search the web through your own SearXNG (nothing is saved)")
+    p_web.add_argument("query", nargs="+")
+    p_web.add_argument("-n", "--limit", type=int, default=config.WEB_RESULTS)
+    p_web.add_argument("--time", choices=["day", "week", "month", "year"], help="only recent results")
+    p_web.add_argument("-q", "--quiet", action="store_true", help="titles and links only")
+    p_web.set_defaults(func=cmd_web)
 
     p_ask = sub.add_parser("ask", help="ask your memory a question (chat agent with tools)")
     p_ask.add_argument("question", nargs="+")
+    p_ask.add_argument("--no-web", action="store_true", help="answer from memory only, even if web search is set up")
     p_ask.set_defaults(func=cmd_ask)
 
     p_tune = sub.add_parser("tuning", help="alert thresholds and how your ratings changed them")

@@ -71,6 +71,7 @@ def health(x_pam_token: str | None = Header(default=None)) -> dict:
     if out["paired"]:
         from pam import jev, slack_bot
         out["jev"] = config.JEV_MODE if jev.enabled() else "off"  # on = text goes to the cloud
+        out["web"] = "on" if config.SEARXNG_URL else "off"
         if slack_bot.watchdog is not None:
             out["slack"] = slack_bot.watchdog.status()
     return out
@@ -98,3 +99,17 @@ def recall(q: str, limit: int = 5) -> list[dict]:
         }
         for h in events.search(conn(), q, limit)
     ]
+
+
+@app.get("/web", dependencies=[Depends(require_token)])
+def web_search(q: str, limit: int = 5) -> list[dict]:
+    """Web results through your SearXNG (PAM_SEARXNG_URL). 404 when web search is off."""
+    from pam import web
+
+    if not web.enabled():
+        raise HTTPException(status_code=404, detail="web search is off (set PAM_SEARXNG_URL)")
+    try:
+        hits = web.search(q, limit)
+    except web.WebSearchError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from e
+    return [{"title": h.title, "url": h.url, "snippet": h.snippet, "site": h.domain} for h in hits]

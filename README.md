@@ -4,7 +4,7 @@ PAM remembers what you work on (the web pages you read, your git commits, the no
 
 > "You did something similar on 12 Oct — here's the link."
 
-You can search it by meaning (`pam recall "that article about postgres indexes"`), ask it questions (`pam ask "what did I work on yesterday?"`), and it writes you a short daily note. **Everything runs on your Mac with local models.** Nothing is sent anywhere unless you turn on an optional add-on. See [PRIVACY.md](PRIVACY.md) for exactly what it captures and keeps.
+You can search it by meaning (`pam recall "that article about postgres indexes"`), ask it questions (`pam ask "what did I work on yesterday?"`), look things up online through your own SearXNG (`pam web "..."`), and it writes you a short daily note. **Everything runs on your Mac with local models.** Nothing is sent anywhere unless you turn on an optional add-on. See [PRIVACY.md](PRIVACY.md) for exactly what it captures and keeps.
 
 ## What you need
 
@@ -136,6 +136,29 @@ pam recall -n 10 -v "rate limiting design"   # more results, with snippets
 
 Results are ranked by meaning (embedding similarity), not by keywords, so describe the page in your own words. The same search is available at `GET /recall?q=...`.
 
+### Search the web (optional, via your own SearXNG)
+
+PAM can also look things up online, through a [SearXNG](https://docs.searxng.org) you run yourself. SearXNG is a self-hosted metasearch engine: it asks Google, DuckDuckGo, Brave, Wikipedia and others for you and merges the results, with no account, no API key and no tracking. PAM only ever talks to your SearXNG.
+
+```bash
+pam web "pgvector latest release"            # web results only, nothing is saved
+pam web --time week "ollama release notes"   # only recent pages
+pam recall --web "pgvector hnsw settings"    # what you saved, then what the web says
+pam ask "what's new in pgvector since I last read about it?"   # memory first, web when it helps
+```
+
+In Slack, `web <words>` lists web results instantly, and plain questions can use the web too. The chat agent gets a sixth tool, `search_web(query, time_range?)`, and is told to check your memory first, to search with general words (never private details from your memory), and to say which parts of its answer came from the web.
+
+**Turn it on.** Run SearXNG on this Mac (see [its install docs](https://docs.searxng.org/admin/installation.html); Docker works too) with `json` listed under `search.formats` in its `settings.yml`, then add one line to `~/.config/pam/pam.env` and restart:
+
+```bash
+PAM_SEARXNG_URL=http://127.0.0.1:8888
+```
+
+`pam doctor` checks it with a real query, and if SearXNG is already running on port 8888 while PAM_SEARXNG_URL is unset, it tells you the line to add. Optional knobs: `PAM_WEB_RESULTS` (5), `PAM_WEB_TIMEOUT` (10 s), `PAM_WEB_LANGUAGE` (e.g. `en-US`), `PAM_WEB_SAFESEARCH` (0, 1 or 2). The local API has `GET /web?q=...` too.
+
+**Privacy.** Only your search words leave the machine (from SearXNG to the search engines it uses); your memory never does, and web results are not saved to memory. Leave `PAM_SEARXNG_URL` empty and PAM never touches the network for search.
+
 ### Ask PAM from Slack (optional)
 
 A Slack bot can answer the same searches, and chat with your memory, so you don't need a terminal. It uses **Socket Mode**: the bot runs inside `pam serve` on your Mac and opens an outgoing connection to Slack, so there's no public URL and no hosting. Your memory stays in your local database; **only the results you ask for (page titles, links and dates) are posted to Slack.**
@@ -146,6 +169,7 @@ In Slack:
 - DM the bot a quick search: `recall postgres vector indexes`
 - Mention it in a channel: `@PAM what was I doing on Tuesday?` (replies in a thread)
 - Slash command: `/pam recall postgres vector indexes` (only you see the reply)
+- Search the web: `web pgvector release notes` (if [web search](#search-the-web-optional-via-your-own-searxng) is set up)
 - Other commands: `recent`, `status`, `today`, `facts`, `tuning`, `new`, `help`
 
 **Set up the Slack app** at [api.slack.com/apps](https://api.slack.com/apps) (create one "from scratch", or use an existing bot):
@@ -271,7 +295,7 @@ The model always returns structured JSON (a schema per job) and PAM renders the 
 - _what was I doing yesterday afternoon?_ → then _and the day before?_
 - _which repos have I committed to this week?_
 
-This is a hand-written **tool-calling loop** (`pam/chat.py`). The local model can't see your database; it gets five tools and decides which to call:
+This is a hand-written **tool-calling loop** (`pam/chat.py`). The local model can't see your database; it gets five tools (six with web search) and decides which to call:
 
 | Tool | What it returns |
 |---|---|
@@ -280,6 +304,7 @@ This is a hand-written **tool-calling loop** (`pam/chat.py`). The local model ca
 | `daily_note(day)` | the note for a day (today's is written on demand) |
 | `activity(days_back, project?)` | 10-minute session summaries, newest first |
 | `facts(subject?)` | lasting facts about you and your projects |
+| `search_web(query, time_range?)` | live web results from your SearXNG (only when `PAM_SEARXNG_URL` is set; `pam ask --no-web` skips it) |
 
 PAM runs each call against local Postgres, hands the result back to the model, and repeats (up to `PAM_CHAT_MAX_STEPS`, default 6) until the model answers. The Slack reply ends with a small trace of what it looked at, e.g. `search_memory("pgvector hnsw") → read_item(412) · 18s`, so you can see the agent think. Follow-ups in the same DM (or thread) remember the last few turns for 30 minutes; say `new` to start over. Simple commands (`recall`, `recent`, `today`, ...) skip the model and answer instantly. Everything runs on your Mac; only the final answer goes to Slack.
 
@@ -399,6 +424,7 @@ pam/              Python package
   filters.py      secret redaction and short-page filter
   slack_bot.py    Slack bot over Socket Mode: chat, commands, 👍/👎 buttons and reactions
   chat.py         chat with your memory: tool-calling loop over local tools
+  web.py          optional web search through your own SearXNG (nothing saved to memory)
   tuning.py       self-tuning alert thresholds from your ratings
   agent.py        the agent loop: retrieve -> judge -> act, decisions saved to `suggestions`
   judge.py        LLM-as-judge prompt with strict JSON output
@@ -411,7 +437,7 @@ pam/              Python package
   compress.py     prompt trimming (JAX, or NumPy without it): de-duplication, maximal marginal relevance, sentence extraction
   jev.py          optional alert decisions by TypeSafe's Jev (hosted, off by default)
   usage.py        token counts of every model call (`llm_usage` table) and cloud-price yardstick
-  cli.py          `pam setup`, `doctor`, `update`, `migrate`, `service`, `serve`, `token`, `recall`, `ask`, `tuning`, `today`, `facts`, `memory`, `suggestions`, `feedback`, `digest`, `git`, `history`, `usage`
+  cli.py          `pam setup`, `doctor`, `update`, `migrate`, `service`, `serve`, `token`, `recall`, `web`, `ask`, `tuning`, `today`, `facts`, `memory`, `suggestions`, `feedback`, `digest`, `git`, `history`, `usage`
   config.py       settings from environment / .env
 docs/             advanced.md, experiment write-ups, Chrome Web Store listing
 extension/        Chrome extension (Manifest V3); vendor/ holds Readability.js (Apache-2.0)

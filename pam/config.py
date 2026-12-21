@@ -128,6 +128,13 @@ JEV_MODEL = os.getenv("PAM_JEV_MODEL", "jev-latest")
 JEV_GATE = float(os.getenv("PAM_JEV_GATE", "0.15"))        # gate mode: below this, drop without the local judge
 JEV_TIMEOUT = float(os.getenv("PAM_JEV_TIMEOUT", "10"))
 JEV_PRICE_PER_M = float(os.getenv("PAM_JEV_PRICE_PER_M", "0.042"))  # USD per million input tokens (Dec 2026)
+# Web search (optional) through your own SearXNG. Empty = off. Only the search words are sent
+# to SearXNG (which asks the search engines); web results are never saved to memory. See pam/web.py.
+SEARXNG_URL = os.getenv("PAM_SEARXNG_URL", "").strip().rstrip("/")
+WEB_RESULTS = int(os.getenv("PAM_WEB_RESULTS", "5"))          # results per search
+WEB_TIMEOUT = float(os.getenv("PAM_WEB_TIMEOUT", "10"))       # seconds to wait for SearXNG
+WEB_LANGUAGE = os.getenv("PAM_WEB_LANGUAGE", "").strip()      # e.g. en-US; empty = SearXNG's default
+WEB_SAFESEARCH = os.getenv("PAM_WEB_SAFESEARCH", "1")         # 0 off, 1 moderate, 2 strict
 # Log every model call's token counts to the llm_usage table (see `pam usage`).
 USAGE_LOG = os.getenv("PAM_USAGE_LOG", "1") == "1"
 

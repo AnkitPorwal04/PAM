@@ -184,6 +184,25 @@ def check_server() -> Result:
     return _ok("server", f"listening on {config.HOST}:{config.PORT}")
 
 
+DEFAULT_SEARXNG = "http://127.0.0.1:8888"
+
+
+def check_web() -> Result:
+    from pam import web
+
+    if not web.enabled():
+        try:  # a SearXNG already running on the usual port is one setting away
+            r = httpx.get(DEFAULT_SEARXNG + "/healthz", timeout=1)
+            if r.status_code == 200:
+                return _warn("web search", f"off, but SearXNG is running at {DEFAULT_SEARXNG}",
+                             f"add PAM_SEARXNG_URL={DEFAULT_SEARXNG} to {config.CONFIG_FILE}")
+        except httpx.HTTPError:
+            pass
+        return _ok("web search", "off (optional: set PAM_SEARXNG_URL to your SearXNG)")
+    ok, detail = web.status()
+    return _ok("web search", detail) if ok else _fail("web search", detail, "start SearXNG, or unset PAM_SEARXNG_URL")
+
+
 def check_privacy() -> list[Result]:
     out = []
     if config.HOST not in ("127.0.0.1", "localhost", "::1"):
@@ -193,6 +212,13 @@ def check_privacy() -> list[Result]:
                          "PAM_JEV=off"))
     if config.LLM_BACKEND == "openai" and not any(h in config.LLM_BASE_URL for h in ("localhost", "127.0.0.1")):
         out.append(_warn("privacy", f"model server {config.LLM_BASE_URL} is not on this machine"))
+    if config.SEARXNG_URL:
+        from pam import web
+
+        where = "your local SearXNG" if web.is_local() else f"SearXNG at {config.SEARXNG_URL} (not this machine)"
+        out.append(_warn("privacy", f"web search on: search words (never memory) go to {where}, "
+                                    "which asks public search engines")
+                   if not web.is_local() else _ok("privacy", f"memory stays here; web searches go via {where}"))
     return out or [_ok("privacy", "everything stays on this machine")]
 
 
@@ -208,7 +234,7 @@ def run(deep: bool = False) -> list[Result]:
         results.append(check_embedding())
         if deep:
             results.append(check_chat())
-    results += [check_token(), check_service(), check_server(), *check_privacy()]
+    results += [check_token(), check_service(), check_server(), check_web(), *check_privacy()]
     return results
 
 
