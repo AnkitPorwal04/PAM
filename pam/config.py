@@ -135,6 +135,14 @@ WEB_RESULTS = int(os.getenv("PAM_WEB_RESULTS", "5"))          # results per sear
 WEB_TIMEOUT = float(os.getenv("PAM_WEB_TIMEOUT", "10"))       # seconds to wait for SearXNG
 WEB_LANGUAGE = os.getenv("PAM_WEB_LANGUAGE", "").strip()      # e.g. en-US; empty = SearXNG's default
 WEB_SAFESEARCH = os.getenv("PAM_WEB_SAFESEARCH", "1")         # 0 off, 1 moderate, 2 strict
+# Web alerts: when the agent looks at new work, also check whether it already exists on the web
+# (see pam/web_alerts.py). Off by default; needs PAM_SEARXNG_URL. Sends a generic query per checked item.
+WEB_ALERTS = os.getenv("PAM_WEB_ALERTS", "0") == "1"
+# Which captured items get a web check. Pages you read are already on the web, so not by default.
+WEB_ALERT_SOURCES = {s.strip() for s in os.getenv("PAM_WEB_ALERT_SOURCES", "git,file").split(",") if s.strip()}
+WEB_ALERT_SCORE = float(os.getenv("PAM_WEB_ALERT_SCORE", "0.75"))            # judge score for a web pop-up
+WEB_ALERT_COOLDOWN_MIN = float(os.getenv("PAM_WEB_ALERT_COOLDOWN_MIN", "60"))  # at most one web pop-up per this
+WEB_ALERT_MAX_PER_HOUR = int(os.getenv("PAM_WEB_ALERT_MAX_PER_HOUR", "6"))     # web searches per hour, at most
 # Log every model call's token counts to the llm_usage table (see `pam usage`).
 USAGE_LOG = os.getenv("PAM_USAGE_LOG", "1") == "1"
 

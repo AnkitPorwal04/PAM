@@ -170,6 +170,22 @@ def cmd_recall(args: argparse.Namespace) -> None:
 def cmd_suggestions(args: argparse.Namespace) -> None:
     from pam import db
 
+    if args.web:
+        with db.connect() as conn:
+            rows = conn.execute(
+                """SELECT w.id, w.created_at, w.decision, w.score, w.query, w.title, w.url, w.reason, w.why, e.title
+                   FROM web_suggestions w JOIN events e ON e.id = w.event_id ORDER BY w.id DESC LIMIT %s""",
+                (args.limit,)).fetchall()
+        if not rows:
+            print("No web checks yet. They run when PAM_WEB_ALERTS=1 and web search is set up.")
+        for wid, at, decision, score, query, title, url, reason, why, now_t in rows:
+            print(f"web#{wid} {at.astimezone():%d %b %H:%M} {decision.upper():6} "
+                  f"score={score if score is None else round(score, 2)}")
+            print(f"   now:    {now_t}\n   query:  {query or '(no search)'}")
+            if url:
+                print(f"   web:    {title}\n           {url}")
+            print(f"   {reason or ''}\n   ({why})\n")
+        return
     with db.connect() as conn:
         rows = conn.execute(
             """SELECT s.id, s.created_at, s.decision, s.score, s.feedback, e.title, p.title, s.reason, s.why
@@ -371,6 +387,7 @@ def main(argv: list[str] | None = None) -> None:
 
     p_sug = sub.add_parser("suggestions", help="what the agent decided recently, and why")
     p_sug.add_argument("-n", "--limit", type=int, default=10)
+    p_sug.add_argument("--web", action="store_true", help="the web checks instead (PAM_WEB_ALERTS)")
     p_sug.set_defaults(func=cmd_suggestions)
 
     p_fb = sub.add_parser("feedback", help="rate a suggestion")

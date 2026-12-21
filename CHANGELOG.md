@@ -4,6 +4,10 @@ Notable changes to PAM. Versions follow the `version` in `pyproject.toml`; a Git
 
 ## Unreleased
 
+### Added
+- **Web alerts** (`PAM_WEB_ALERTS=1`, off by default): when you commit or edit a watched file, PAM also checks whether the same thing already exists on the web, and pops up "Similar on the web", on its own or alongside "you did this before". It uses generic queries written by the local model and filtered for private details, at most 6 an hour. `pam suggestions --web` shows every check. `pam setup` asks whether to turn it on.
+- Web results drop tracking parameters (`utm_*`, `srsltid`, ...).
+
 ## 0.2.0 (2026-12-21)
 
 ### Added

@@ -212,6 +212,10 @@ def check_privacy() -> list[Result]:
         out.append(_warn("privacy", f"web search on: search words (never memory) go to {where}, "
                                     "which asks public search engines")
                    if not web.is_local() else _ok("privacy", f"memory stays here; web searches go via {where}"))
+        if config.WEB_ALERTS:
+            out.append(_ok("privacy", "web alerts on: a generic query per new "
+                                      f"{'/'.join(sorted(config.WEB_ALERT_SOURCES))} item, at most "
+                                      f"{config.WEB_ALERT_MAX_PER_HOUR}/hour"))
     return out or [_ok("privacy", "everything stays on this machine")]
 
 

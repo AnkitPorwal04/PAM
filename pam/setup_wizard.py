@@ -295,18 +295,27 @@ def start_searxng_docker(port: int = SEARXNG_PORTS[0]) -> str:
     raise SetupError(f"SearXNG didn't answer at {url}. See `docker logs {SEARXNG_CONTAINER}`.")
 
 
+def web_alerts_choice(ask: Asker, env: dict[str, str]) -> dict[str, str]:
+    """Web alerts send a generic query per commit/file you change, so they're opt-in."""
+    on = env.get("PAM_WEB_ALERTS") == "1"
+    if ask.confirm("Also check the web when you commit or edit, and tell you if it already exists there? "
+                   "(sends a short generic query, at most 6 an hour)", default=on):
+        return {} if on else {"PAM_WEB_ALERTS": "1"}
+    return {"PAM_WEB_ALERTS": "0"} if on else {}
+
+
 def setup_web(ask: Asker, env: dict[str, str]) -> dict[str, str]:
     """Optional web search. Returns the settings to write ({} = leave as is)."""
     current = env.get("PAM_SEARXNG_URL")
     if current and searxng_works(current):
         say(f"  ok  web search through SearXNG at {current}")
-        return {}
+        return web_alerts_choice(ask, env)
     if current:
         say(f"  PAM_SEARXNG_URL={current} doesn't answer JSON searches.")
     if found := find_searxng():
         if ask.confirm(f"Found SearXNG at {found}. Use it so PAM can search the web?", default=True):
             say(f"  ok  web search through {found} (only search words leave this Mac)")
-            return {"PAM_SEARXNG_URL": found}
+            return {"PAM_SEARXNG_URL": found} | web_alerts_choice(ask, env)
         return {}
     say("  PAM can look things up online through SearXNG, a private metasearch engine you run yourself.")
     say("  Only your search words leave this Mac; web results are never saved to memory.")
@@ -316,7 +325,7 @@ def setup_web(ask: Asker, env: dict[str, str]) -> dict[str, str]:
                                 default=False):
             url = start_searxng_docker(port)
             say(f"  ok  SearXNG running at {url} (container {SEARXNG_CONTAINER}, restarts with Docker)")
-            return {"PAM_SEARXNG_URL": url}
+            return {"PAM_SEARXNG_URL": url} | web_alerts_choice(ask, env)
     say("  skipped. To add it later, see README \"Search the web\", then run `pam setup` again.")
     return {}
 
