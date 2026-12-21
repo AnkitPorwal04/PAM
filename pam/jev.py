@@ -90,7 +90,7 @@ def ask(state: str, kind: str = "jev", client: httpx.Client | None = None) -> An
     ans = Answer(p, data.get("model", config.JEV_MODEL), int(u.get("input_tokens") or 0),
                  int(u.get("output_tokens") or 0), secs)
     usage.record_call(kind, ans.model, usage.Call(ans.input_tokens, ans.output_tokens, 0, int(secs * 1000)),
-                      compressed=False)
+                      compressed=False, score=ans.p_useful)
     return ans
 
 

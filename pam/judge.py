@@ -105,7 +105,9 @@ def judge(now: Item, past: Item, model: str | None = None, mode: str | None = No
         return local(now, past, model)
     if mode == "replace":
         return from_jev(ans.p_useful, past), ans.seconds
-    if ans.p_useful < config.JEV_GATE:
+    drop = ans.p_useful < config.JEV_GATE
+    log.info("jev p=%.2f gate=%.2f -> %s", ans.p_useful, config.JEV_GATE, "drop" if drop else "pass")
+    if drop:
         return Verdict(useful=False, score=round(ans.p_useful, 4),
                        reason=f"Jev: not related (p={ans.p_useful:.2f})"), ans.seconds
     verdict, secs = local(now, past, model)

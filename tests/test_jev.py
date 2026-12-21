@@ -5,7 +5,7 @@ import json
 import httpx
 import pytest
 
-from pam import config, jev, judge
+from pam import config, jev, judge, usage
 
 NOW = judge.Item("pgvector HNSW tuning", None, "Tuning m and ef_construction for HNSW indexes.")
 PAST = judge.Item("Speeding up vector search", "https://example.com/hnsw", "HNSW with m=16 gave the best recall.",
@@ -36,6 +36,34 @@ def test_ask_sends_state_and_reads_probability():
     assert (ans.model, ans.input_tokens) == ("jev-1.13.0", 321)
     assert seen[0]["state"].startswith("NOW: a")
     assert seen[0]["questions"]["useful"]["type"] == "noul"
+
+
+def test_ask_records_score(monkeypatch):
+    seen = []
+    monkeypatch.setattr(usage, "record_call", lambda *a, **kw: seen.append(kw))
+    jev.ask("x", client=fake(0.42))
+    assert seen == [{"compressed": False, "score": pytest.approx(0.42)}]
+
+
+def test_record_call_inserts_score(monkeypatch):
+    from pam import db
+    rows = []
+
+    class Conn:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, sql, params):
+            rows.append((sql, params))
+    monkeypatch.setattr(config, "USAGE_LOG", True)
+    monkeypatch.setattr(db, "connect", Conn)
+    usage.record_call("jev", "jev-1.14.0", usage.Call(1, 0, 0, 5), compressed=False, score=0.42)
+    usage.record_call("judge", "local", usage.Call(1, 0, 0, 5))  # other models: no score
+    assert "total_ms, score)" in rows[0][0] and rows[0][0].count("%s") == len(rows[0][1])
+    assert [params[-1] for _, params in rows] == [0.42, None]
 
 
 def test_ask_raises_on_http_error():
@@ -85,6 +113,16 @@ def test_gate_passes_maybe_to_local_model(monkeypatch):
     _jev_answers(monkeypatch, 0.4)
     v, _ = judge.judge(NOW, PAST, mode="gate")
     assert v.reason == "local reason" and calls == [1]
+
+
+@pytest.mark.parametrize("p, outcome", [(0.42, "pass"), (0.03, "drop")])
+def test_gate_logs_score_without_page_text(monkeypatch, caplog, p, outcome):
+    monkeypatch.setattr(config, "JEV_GATE", 0.3)
+    _local_calls(monkeypatch)
+    _jev_answers(monkeypatch, p)
+    with caplog.at_level("INFO", logger="pam.judge"):
+        judge.judge(NOW, PAST, mode="gate")
+    assert [r.getMessage() for r in caplog.records] == [f"jev p={p:.2f} gate=0.30 -> {outcome}"]
 
 
 def test_jev_failure_falls_back_to_local(monkeypatch):
