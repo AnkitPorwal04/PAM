@@ -29,8 +29,9 @@ It installs [uv](https://docs.astral.sh/uv/) if you don't have it, installs PAM 
 5. writes your settings to `~/.config/pam/pam.env`,
 6. creates the `pam` database and its tables,
 7. asks which extra things to remember (folders of notes, terminal history),
-8. starts PAM in the background, at every login,
-9. prints the Chrome extension steps and your pairing token.
+8. offers optional [web search](#search-the-web-optional-via-your-own-searxng): it uses a SearXNG you already run, or starts one in Docker if you say yes,
+9. starts PAM in the background, at every login,
+10. prints the Chrome extension steps and your pairing token.
 
 Prefer to see each step? Run them yourself:
 
@@ -92,6 +93,7 @@ After setup, read a couple of pages on an allowed site (for example a Python or 
 ```bash
 pam recall "what I just read about"    # finds it by meaning, not keywords
 pam ask "what did I read today?"       # the chat agent answers from your memory
+pam web "pgvector latest release"      # look it up online (if you turned on web search)
 pam doctor                             # every piece checked, with a fix for anything broken
 ```
 
@@ -149,11 +151,19 @@ pam ask "what's new in pgvector since I last read about it?"   # memory first, w
 
 In Slack, `web <words>` lists web results instantly, and plain questions can use the web too. The chat agent gets a sixth tool, `search_web(query, time_range?)`, and is told to check your memory first, to search with general words (never private details from your memory), and to say which parts of its answer came from the web.
 
-**Turn it on.** Run SearXNG on this Mac (see [its install docs](https://docs.searxng.org/admin/installation.html); Docker works too) with `json` listed under `search.formats` in its `settings.yml`, then add one line to `~/.config/pam/pam.env` and restart:
+**Turn it on.** The easy way is `pam setup` (run it again any time):
+
+- if SearXNG already answers on `127.0.0.1:8888` or `:8080`, it offers to use it;
+- otherwise, if Docker is running, it offers to start one: a `pam-searxng` container bound to `127.0.0.1:8888` only, restarting with Docker, with its settings (JSON on, a random secret key) in `~/.config/pam/searxng/settings.yml`. It never starts a container unless you say yes, even with `--yes`;
+- otherwise it points you here.
+
+To do it by hand, run SearXNG on this Mac (see [its install docs](https://docs.searxng.org/admin/installation.html)) with `json` listed under `search.formats` in its `settings.yml`, then add one line to `~/.config/pam/pam.env` and restart PAM:
 
 ```bash
 PAM_SEARXNG_URL=http://127.0.0.1:8888
 ```
+
+To remove the Docker one: `docker rm -f pam-searxng`, then delete the `PAM_SEARXNG_URL` line.
 
 `pam doctor` checks it with a real query, and if SearXNG is already running on port 8888 while PAM_SEARXNG_URL is unset, it tells you the line to add. Optional knobs: `PAM_WEB_RESULTS` (5), `PAM_WEB_TIMEOUT` (10 s), `PAM_WEB_LANGUAGE` (e.g. `en-US`), `PAM_WEB_SAFESEARCH` (0, 1 or 2). The local API has `GET /web?q=...` too.
 
@@ -347,6 +357,7 @@ Still stuck? [Open an issue](../../issues/new/choose) and paste the output of `p
 pam service uninstall                 # stop the background server
 uv tool uninstall pam-memory          # remove the pam command
 dropdb pam                            # delete your memory (can't be undone)
+docker rm -f pam-searxng               # only if `pam setup` started SearXNG for you
 rm -rf ~/.config/pam ~/Library/Logs/pam
 ```
 

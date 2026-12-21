@@ -184,21 +184,14 @@ def check_server() -> Result:
     return _ok("server", f"listening on {config.HOST}:{config.PORT}")
 
 
-DEFAULT_SEARXNG = "http://127.0.0.1:8888"
-
-
 def check_web() -> Result:
-    from pam import web
+    from pam import setup_wizard, web
 
     if not web.enabled():
-        try:  # a SearXNG already running on the usual port is one setting away
-            r = httpx.get(DEFAULT_SEARXNG + "/healthz", timeout=1)
-            if r.status_code == 200:
-                return _warn("web search", f"off, but SearXNG is running at {DEFAULT_SEARXNG}",
-                             f"add PAM_SEARXNG_URL={DEFAULT_SEARXNG} to {config.CONFIG_FILE}")
-        except httpx.HTTPError:
-            pass
-        return _ok("web search", "off (optional: set PAM_SEARXNG_URL to your SearXNG)")
+        if found := setup_wizard.find_searxng():  # a SearXNG already running is one setting away
+            return _warn("web search", f"off, but SearXNG is running at {found}",
+                         f"pam setup (or add PAM_SEARXNG_URL={found} to {config.CONFIG_FILE})")
+        return _ok("web search", "off (optional: `pam setup` can set it up)")
     ok, detail = web.status()
     return _ok("web search", detail) if ok else _fail("web search", detail, "start SearXNG, or unset PAM_SEARXNG_URL")
 
