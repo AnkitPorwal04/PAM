@@ -4,9 +4,12 @@ Notable changes to PAM. Versions follow the `version` in `pyproject.toml`; a Git
 
 ## Unreleased
 
+## 0.3.0 (2026-12-21)
+
 ### Added
-- **Web alerts** (`PAM_WEB_ALERTS=1`, off by default): when you commit or edit a watched file, PAM also checks whether the same thing already exists on the web, and pops up "Similar on the web", on its own or alongside "you did this before". It uses generic queries written by the local model and filtered for private details, at most 6 an hour. `pam suggestions --web` shows every check. `pam setup` asks whether to turn it on.
+- **Web alerts** (`PAM_WEB_ALERTS=1`, off by default): when you commit or edit a watched file, PAM also checks whether the same thing already exists on the web, and pops up "Similar on the web", on its own or alongside "you did this before". It uses generic queries written by the local model and filtered for private details, at most 6 an hour. `pam suggestions --web` shows every check. `pam setup` asks whether to turn it on. ([#13](https://github.com/namasteadi/PAM/pull/13))
 - Web results drop tracking parameters (`utm_*`, `srsltid`, ...).
+- With Jev on, every Jev call logs its score in `llm_usage.score` (migration 006), so a gate-mode trial can be reviewed. No page text is logged. ([#14](https://github.com/namasteadi/PAM/pull/14))
 
 ## 0.2.0 (2026-12-21)
 
