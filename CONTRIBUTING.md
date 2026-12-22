@@ -7,7 +7,7 @@ Thanks for helping! PAM is small and readable on purpose: plain Python, a hand-w
 - **Report a bug**: open an issue with the bug template and paste the output of `pam doctor`.
 - **Suggest an idea**: open an issue with the feature template. For anything big, please discuss it in an issue before you write code.
 - **Fix something**: issues labelled [`good first issue`](../../labels/good%20first%20issue) are small and well described.
-- **Linux or Windows**: PAM v0.1 is macOS-only. Vote on (or help with) the pinned platform issue.
+- **Linux or Windows**: PAM is macOS-only for now. Vote on (or help with) the pinned platform issue.
 
 ## Set up a development copy
 

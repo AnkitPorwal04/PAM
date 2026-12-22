@@ -1,6 +1,6 @@
 [project]
 name = "pam-memory"
-version = "0.3.0"
+version = "0.3.1"
 description = "Personal Assistant Memory: a local-first agent that remembers your work and nudges you when you repeat it."
 readme = "README.md"
 authors = [{ name = "PAM contributors" }]

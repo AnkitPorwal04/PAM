@@ -46,7 +46,7 @@ def check_platform() -> Result:
     if sys.platform == "darwin":
         chip = "Apple Silicon" if platform.machine() == "arm64" else platform.machine()
         return _ok("macOS", f"{platform.mac_ver()[0]} on {chip}")
-    return _warn("platform", f"{sys.platform}: v0.1 is tested on macOS only",
+    return _warn("platform", f"{sys.platform}: PAM is tested on macOS only for now",
                  "Linux and Windows are planned; vote on the pinned GitHub issue")
 
 
