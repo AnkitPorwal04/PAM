@@ -12,7 +12,7 @@ set -euo pipefail
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 
 if [[ "$(uname -s)" != "Darwin" ]]; then
-  say "PAM v0.1 supports macOS. Linux and Windows are planned: vote on the pinned issue at"
+  say "PAM supports macOS for now. Linux and Windows are planned: vote on the pinned issue at"
   say "https://github.com/namasteadi/PAM/issues"
   exit 1
 fi

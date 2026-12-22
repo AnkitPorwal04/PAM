@@ -4,6 +4,12 @@ Notable changes to PAM. Versions follow the `version` in `pyproject.toml`; a Git
 
 ## Unreleased
 
+## 0.3.1 (2026-12-21)
+
+### Changed
+- README roadmap brought up to date: v0.1, v0.2 (web search) and v0.3 (web alerts) are listed as shipped, with the proactive assistant and Linux/Windows as next. This is the project description on PyPI. The installer, `pam doctor` and CONTRIBUTING no longer call the current version "v0.1".
+- README links are now full GitHub links, so they work on the PyPI page too (they were 404s there).
+
 ## 0.3.0 (2026-12-21)
 
 ### Added

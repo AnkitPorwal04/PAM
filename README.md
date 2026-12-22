@@ -4,7 +4,7 @@ PAM remembers what you work on (the web pages you read, your git commits, the no
 
 > "You did something similar on 12 Oct — here's the link."
 
-You can search it by meaning (`pam recall "that article about postgres indexes"`), ask it questions (`pam ask "what did I work on yesterday?"`), look things up online through your own SearXNG (`pam web "..."`), and it writes you a short daily note. **Everything runs on your Mac with local models.** Nothing is sent anywhere unless you turn on an optional add-on. See [PRIVACY.md](PRIVACY.md) for exactly what it captures and keeps.
+You can search it by meaning (`pam recall "that article about postgres indexes"`), ask it questions (`pam ask "what did I work on yesterday?"`), look things up online through your own SearXNG (`pam web "..."`), and it writes you a short daily note. **Everything runs on your Mac with local models.** Nothing is sent anywhere unless you turn on an optional add-on. See [PRIVACY.md](https://github.com/namasteadi/PAM/blob/main/PRIVACY.md) for exactly what it captures and keeps.
 
 ## What you need
 
@@ -360,7 +360,7 @@ Start with **`pam doctor`**: it checks Postgres, pgvector, the database tables, 
 | Postgres won't start, port 5432 busy | Another Postgres is running: `brew services list`, then stop the old one |
 | No pop-ups | System Settings → Notifications: allow notifications for Script Editor (or terminal-notifier) |
 
-Still stuck? [Open an issue](../../issues/new/choose) and paste the output of `pam doctor`.
+Still stuck? [Open an issue](https://github.com/namasteadi/PAM/issues/new/choose) and paste the output of `pam doctor`.
 
 ## Uninstall
 
@@ -379,7 +379,7 @@ Remove the extension from `chrome://extensions`. Postgres and Ollama stay instal
 - **Token saving with JAX**: PAM trims prompts on-device so the local model reads fewer tokens (about a third less for background jobs). On by default; `pam usage` shows the savings.
 - **Jev**: an optional hosted decision model for alerts. Off by default; it sends page text to the cloud when on.
 
-Both are explained in [docs/advanced.md](docs/advanced.md), with the full experiment write-ups in [docs/](docs/).
+Both are explained in [docs/advanced.md](https://github.com/namasteadi/PAM/blob/main/docs/advanced.md), with the full experiment write-ups in [docs/](https://github.com/namasteadi/PAM/tree/main/docs).
 
 ## How it works
 
@@ -428,7 +428,7 @@ flowchart LR
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md) for the development setup and how to run the tests. Please follow the [code of conduct](CODE_OF_CONDUCT.md), and report security problems privately ([SECURITY.md](SECURITY.md)).
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](https://github.com/namasteadi/PAM/blob/main/CONTRIBUTING.md) for the development setup and how to run the tests. Please follow the [code of conduct](https://github.com/namasteadi/PAM/blob/main/CODE_OF_CONDUCT.md), and report security problems privately ([SECURITY.md](https://github.com/namasteadi/PAM/blob/main/SECURITY.md)).
 
 ## Project layout
 
@@ -473,10 +473,17 @@ tests/            pytest suite (`uv run pytest`; see CONTRIBUTING.md)
 
 ## Roadmap
 
-- **v0.1** (now): browser, git, folder and terminal memory; "you've done this before" alerts; daily notes and facts; chat with your memory; one-line Mac installer.
-- **v0.2**: a proactive assistant that helps while you work (web lookups, next steps, small side jobs), within a strict nudge budget.
-- **v0.3**: Linux and Windows, if enough people ask for them on the pinned issue.
+Shipped (see [CHANGELOG.md](https://github.com/namasteadi/PAM/blob/main/CHANGELOG.md)):
+
+- **v0.1**: browser, git, folder and terminal memory; "you've done this before" alerts; daily notes and facts; chat with your memory; one-line Mac installer.
+- **v0.2**: web search through your own SearXNG (`pam web`, `pam recall --web`, web lookups in chat and Slack), set up by `pam setup`.
+- **v0.3**: web alerts: pop-ups that also tell you when what you're working on already exists on the web.
+
+Next:
+
+- A proactive assistant that helps while you work (next steps, small side jobs), within a strict nudge budget.
+- Linux and Windows, if enough people ask for them on the pinned issue.
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). Third-party components and models are listed in [THIRD_PARTY.md](THIRD_PARTY.md).
+Apache License 2.0, see [LICENSE](https://github.com/namasteadi/PAM/blob/main/LICENSE). Third-party components and models are listed in [THIRD_PARTY.md](https://github.com/namasteadi/PAM/blob/main/THIRD_PARTY.md).
