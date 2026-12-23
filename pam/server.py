@@ -88,16 +88,22 @@ def create_event(event: EventIn) -> EventOut:
 
 
 @app.get("/recall", dependencies=[Depends(require_token)])
-def recall(q: str, limit: int = 5) -> list[dict]:
+def recall(
+    q: str,
+    limit: int = 5,
+    source: Literal["browser", "git", "file", "terminal", "manual", "session"] | None = None,
+) -> list[dict]:
+    """Search events and session summaries. Session hits have a negative id and no URL (url is null)."""
     return [
         {
             "id": h.id,
+            "source": h.source,
             "title": h.title,
             "url": h.url,
             "created_at": h.created_at.isoformat(),
             "distance": round(h.distance, 4),
         }
-        for h in events.search(conn(), q, limit)
+        for h in events.search_memory(conn(), q, limit=limit, source=source)
     ]
 
 
