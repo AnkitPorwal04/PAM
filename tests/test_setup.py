@@ -47,3 +47,45 @@ def test_doctor_exit_code(capsys):
     assert doctor.report([ok, doctor.Result("fail", "c", "broken", "pam migrate")]) == 1
     out = capsys.readouterr().out
     assert "fix: pam migrate" in out and "1 problem(s)" in out
+
+
+def test_service_status_prints_once(monkeypatch, tmp_path, capsys):
+    from pam import service
+    from pam.cli import main
+
+    monkeypatch.setattr(service, "PLIST", tmp_path / "pam.plist")
+    main(["service", "status"])
+    assert capsys.readouterr().out.splitlines() == ["Not installed. Run: pam service install"]
+
+    service.PLIST.touch()
+    monkeypatch.setattr(service, "running", lambda: True)
+    main(["service", "status"])
+    assert capsys.readouterr().out.splitlines() == [
+        f"Installed ({service.PLIST}); loaded. Logs: {service.LOG_FILE}"
+    ]
+
+
+def test_service_actions_print_once(monkeypatch, capsys, tmp_path):
+    from pam import config, service
+    from pam.cli import main
+
+    # Exercise real service functions without creating a launch agent on the host.
+    monkeypatch.setattr(service, "_require_macos", lambda: None)
+    monkeypatch.setattr(service, "_launchctl", lambda *args, **kwargs: None)
+    monkeypatch.setattr(service, "PLIST", tmp_path / "pam.plist")
+    monkeypatch.setattr(service, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(service, "LOG_FILE", service.LOG_DIR / "server.log")
+    monkeypatch.setattr(config, "CONFIG_DIR", str(tmp_path / "config"))
+
+    main(["service", "install"])
+    assert service.PLIST.exists()
+    assert capsys.readouterr().out.splitlines() == [
+        f"Installed {service.LABEL}: PAM starts at login and restarts if it stops. Logs: {service.LOG_FILE}"
+    ]
+    main(["service", "restart"])
+    assert capsys.readouterr().out.splitlines() == ["Restarted PAM."]
+    main(["service", "uninstall"])
+    assert not service.PLIST.exists()
+    assert capsys.readouterr().out.splitlines() == [
+        f"Removed {service.LABEL}. Your memory (the database) is untouched."
+    ]
