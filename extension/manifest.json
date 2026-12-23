@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PAM capture",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Sends the main text of pages on sites you allow to your local PAM server. Nothing leaves your machine.",
   "minimum_chrome_version": "110",
   "icons": {

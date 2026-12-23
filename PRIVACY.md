@@ -8,12 +8,12 @@ Nothing is captured until you turn a source on.
 
 | Source | What it reads | How you control it |
 |---|---|---|
-| Chrome extension | The main text, title and URL of pages on sites in your **allowlist**, a few seconds after the page settles | Allow or remove a site, or pause, from the extension's icon. Chrome itself only lets the extension read the sites you have granted it. Mail, banking, payments, health, password-manager and sign-in sites are never captured, even if allowlisted. Incognito tabs are never captured. |
+| Chrome extension | The main text, title and URL of pages on sites in your **allowlist**, a few seconds after the page settles | Allow or remove a site, or pause, from the extension's icon. Chrome itself only lets the extension read the sites you have granted it. Mail, banking, payments, health, password-manager and sign-in sites are never captured, even if allowlisted. Common sign-in, password-reset and account-settings addresses on allowed sites (such as `github.com/login`) are skipped too. Incognito tabs are never captured. |
 | Git | Branch, commit message, changed file names and a trimmed diff, for repos where you install the hook | `pam git install-hook` / `uninstall-hook`, per repo |
 | Folder watch | Text files of chosen types in the folders you list | `PAM_WATCH_DIRS` (empty by default) |
 | Terminal history | Your shell history, grouped by hour | Off unless `PAM_TERMINAL_HISTORY=1` or you run `pam history` |
 
-Before anything is stored, PAM drops very short pages and replaces anything that looks like an API key, token, private key or `password: ...` with `[REDACTED]`.
+Before anything is stored, PAM drops very short pages and replaces anything that looks like an API key, token, private key, `password: ...` (also `DB_PASSWORD=...`) or the password in a `postgres://user:password@host` link with `[REDACTED]`. This works by pattern, so an unusual secret can still get through.
 
 PAM does not take screenshots, record your screen or log keystrokes.
 
