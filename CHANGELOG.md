@@ -4,6 +4,9 @@ Notable changes to PAM. Versions follow the `version` in `pyproject.toml`; a Git
 
 ## Unreleased
 
+### Fixed
+- `pam service` actions print one status message instead of duplicate lines or a stray `None`.
+
 ## 0.3.1 (2026-12-21)
 
 ### Changed
