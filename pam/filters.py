@@ -17,9 +17,13 @@ SECRET_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),                           # AWS access key id
     re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"),                      # Google API key
     re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}"),  # JWT
-    # key = value / key: value where the key name sounds secret
+    # The password in scheme://user:password@host (database URLs, git remotes)
+    re.compile(r"(://[^\s:/@\"'<>]*:)([^\s/\"'<>]+)(?=@)"),
+    # key = value / key: value where the key name ends in something secret. No word
+    # boundary in front, so DB_PASSWORD, AWS_SECRET_ACCESS_KEY and dbPassword count too.
     re.compile(
-        r"(?i)\b((?:api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|client[_-]?secret)"
+        r"(?i)((?:api[_-]?key|secret|token|password|passwd|pwd|access[_-]?key|client[_-]?secret"
+        r"|secret[_-]?key|private[_-]?key)"
         r"[\"']?\s*[:=]\s*[\"']?)([^\s\"']{8,})"
     ),
 ]

@@ -4,6 +4,10 @@ Notable changes to PAM. Versions follow the `version` in `pyproject.toml`; a Git
 
 ## Unreleased
 
+### Fixed
+- Secrets with a prefix in their name (`DB_PASSWORD=...`, `AWS_SECRET_ACCESS_KEY=...`, `dbPassword: ...`) and passwords inside links such as `postgres://user:password@host` are now redacted before anything is stored. Items saved earlier are not changed.
+- The Chrome extension (0.2.1) no longer captures sign-in, password-reset and account-settings pages on allowed sites, such as `github.com/login` and `github.com/settings/tokens`.
+
 ## 0.3.1 (2026-12-21)
 
 ### Changed
