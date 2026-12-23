@@ -9,7 +9,7 @@ class Pam < Formula
 
   desc "Local-first memory for your work: remembers what you read and nudges you when you repeat it"
   homepage "https://github.com/namasteadi/PAM"
-  url "https://files.pythonhosted.org/packages/source/p/pam-memory/pam_memory-0.3.1.tar.gz"
+  url "https://files.pythonhosted.org/packages/source/p/pam-memory/pam_memory-0.3.2.tar.gz"
   sha256 "REPLACE_WITH_SDIST_SHA256"
   license "Apache-2.0"
 
