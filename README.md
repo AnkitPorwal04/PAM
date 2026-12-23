@@ -125,7 +125,7 @@ What it does:
 - On sites in your **allowlist** it reads the page's main text (with Mozilla's Readability, so no menus or ads) a couple of seconds after the page settles, and posts URL, title and text to the local server. A green ✓ on the icon means the page was saved.
 - Everything else is ignored. The starter allowlist is developer sites (github.com, stackoverflow.com, developer.mozilla.org, docs.python.org, en.wikipedia.org, news.ycombinator.com). A site entry also covers its subdomains.
 - Click the icon to **allow or remove the current site** (Chrome asks you to confirm a new site, and removing a site gives its access back), **pause** capture (badge shows `II`), or edit the allowlist.
-- Mail, banking, payments, health, password-manager and sign-in sites are **never** captured, even if allowlisted. Incognito tabs are never captured.
+- Mail, banking, payments, health, password-manager and sign-in sites are **never** captured, even if allowlisted. Neither are sign-in, password-reset and account-settings pages on the sites you allow (for example `github.com/login` and `github.com/settings/tokens`). Incognito tabs are never captured.
 
 The server then cleans each page before saving it: pages under 200 characters are skipped, the same URL is stored at most once per 30 minutes, and anything that looks like an API key, token, private key or `password: ...` is replaced with `[REDACTED]`.
 
