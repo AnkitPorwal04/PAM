@@ -67,15 +67,12 @@ def cmd_service(args: argparse.Namespace) -> None:
 
     if args.action == "install":
         service.install()
-        print(f"installed {service.PLIST}; logs in {service.LOG_FILE}")
     elif args.action == "uninstall":
         service.uninstall()
-        print("PAM no longer runs in the background")
     elif args.action == "restart":
         service.restart()
-        print("restarted")
     else:
-        print(service.status())
+        service.status()
 
 
 def cmd_update(args: argparse.Namespace) -> None:
