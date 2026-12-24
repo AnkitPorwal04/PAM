@@ -6,6 +6,7 @@ Notable changes to PAM. Versions follow the `version` in `pyproject.toml`; a Git
 
 ### Fixed
 - The macOS digest pop-up points to `pam suggestions` when Slack is not configured.
+- Commit links support SSH URLs, Codeberg and Bitbucket remotes, and strip trailing slashes (#19).
 
 ## 0.3.2 (2026-12-23)
 
