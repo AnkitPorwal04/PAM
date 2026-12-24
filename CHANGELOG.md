@@ -4,6 +4,9 @@ Notable changes to PAM. Versions follow the `version` in `pyproject.toml`; a Git
 
 ## Unreleased
 
+### Added
+- `pam recall --json` prints a JSON array of memory results for scripts.
+
 ## 0.3.2 (2026-12-23)
 
 ### Fixed

@@ -140,6 +140,15 @@ def cmd_recall(args: argparse.Namespace) -> None:
     query = " ".join(args.query)
     with db.connect() as conn:
         hits = events.search_memory(conn, query, limit=args.limit, source=args.source)
+    if args.json:
+        import json
+
+        print(json.dumps([
+            {"title": h.title, "url": h.url, "source": h.source,
+             "date": h.created_at.isoformat(), "similarity": 1 - h.distance}
+            for h in hits
+        ]))
+        return
     if args.web:
         print("From your memory\n")
     if not hits:
@@ -359,7 +368,9 @@ def main(argv: list[str] | None = None) -> None:
     p_recall.add_argument("-n", "--limit", type=int, default=5)
     p_recall.add_argument("--source", choices=["browser", "git", "file", "terminal", "manual", "session"])
     p_recall.add_argument("-v", "--verbose", action="store_true", help="show a text snippet")
-    p_recall.add_argument("-w", "--web", action="store_true", help="also search the web (needs PAM_SEARXNG_URL)")
+    output = p_recall.add_mutually_exclusive_group()
+    output.add_argument("-w", "--web", action="store_true", help="also search the web (needs PAM_SEARXNG_URL)")
+    output.add_argument("--json", action="store_true", help="print memory results as a JSON array")
     p_recall.set_defaults(func=cmd_recall)
 
     p_web = sub.add_parser("web", help="search the web through your own SearXNG (nothing is saved)")
