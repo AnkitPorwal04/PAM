@@ -265,7 +265,7 @@ pam git backfill ~/code/my-app --since "90 days ago"   # import past commits (no
 pam git uninstall-hook ~/code/my-app
 ```
 
-Each commit is stored with the repo, branch, message, changed files and a trimmed diff (lockfiles and minified files left out), linked to the commit on GitHub/GitLab when the repo has such a remote. Secrets in diffs are redacted like everything else.
+Each commit is stored with the repo, branch, message, changed files and a trimmed diff (lockfiles and minified files left out), linked to the commit on GitHub, GitLab, Codeberg or Bitbucket when the repo has such a remote. Secrets in diffs are redacted like everything else.
 
 **Files in folders you choose.** Set folders in your settings file and restart the server:
 

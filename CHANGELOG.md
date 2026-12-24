@@ -7,6 +7,9 @@ Notable changes to PAM. Versions follow the `version` in `pyproject.toml`; a Git
 ### Added
 - `pam recall --json` prints a JSON array of memory results for scripts.
 
+### Fixed
+- Commit links support SSH URLs, Codeberg and Bitbucket remotes, and strip trailing slashes (#19).
+
 ## 0.3.2 (2026-12-23)
 
 ### Fixed
