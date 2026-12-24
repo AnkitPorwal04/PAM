@@ -221,7 +221,7 @@ Every page you capture also runs through a small agent loop in the background (`
 2. **Judge**: the local chat model reads the new page and the best two candidates and answers in strict JSON: `{useful, score, reason}`. Ollama's structured output (a JSON schema in `format=`) guarantees it parses.
 3. **Act**:
    - score ≥ 0.8 and no pop-up in the last 20 minutes → **pop-up now**: a macOS notification plus a Slack DM with the link, the reason, and 👍/👎 buttons
-   - score ≥ 0.5 (or a strong match during the cooldown) → saved for the **hourly digest**, one Slack DM listing them
+   - score ≥ 0.5 (or a strong match during the cooldown) → saved for the **hourly digest**, one Slack DM listing them when Slack is configured, or a macOS pop-up pointing to `pam suggestions` otherwise
    - otherwise → dropped
 4. **Learn**: every decision is stored in the `suggestions` table with the judge's score and reason, plus your 👍/👎 (from Slack or `pam feedback <id> up|down`).
 
