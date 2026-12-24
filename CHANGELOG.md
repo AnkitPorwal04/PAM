@@ -4,6 +4,9 @@ Notable changes to PAM. Versions follow the `version` in `pyproject.toml`; a Git
 
 ## Unreleased
 
+### Fixed
+- The macOS digest pop-up points to `pam suggestions` when Slack is not configured.
+
 ## 0.3.2 (2026-12-23)
 
 ### Fixed
