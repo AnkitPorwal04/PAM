@@ -134,9 +134,10 @@ The server then cleans each page before saving it: pages under 200 characters ar
 ```bash
 pam recall "that article about vector indexes in postgres"
 pam recall -n 10 -v "rate limiting design"   # more results, with snippets
+pam recall --json "rate limiting design"    # one JSON array, for scripts
 ```
 
-Results are ranked by meaning (embedding similarity), not by keywords, so describe the page in your own words. The same search is available at `GET /recall?q=...`.
+Results are ranked by meaning (embedding similarity), not by keywords, so describe the page in your own words. The same search is available at `GET /recall?q=...`. With `--json`, each result has `title`, `url`, `source`, `date` (ISO 8601 timestamp) and `similarity` (cosine similarity, from -1 to 1). No matches produce `[]`; session URLs are null. This format is for memory results only, so it cannot be combined with `--web`. `--source` and `--limit` work as usual.
 
 ### Search the web (optional, via your own SearXNG)
 

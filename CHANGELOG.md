@@ -4,6 +4,9 @@ Notable changes to PAM. Versions follow the `version` in `pyproject.toml`; a Git
 
 ## Unreleased
 
+### Added
+- `pam recall --json` prints a JSON array of memory results for scripts.
+
 ### Fixed
 - The macOS digest pop-up points to `pam suggestions` when Slack is not configured.
 - Commit links support SSH URLs, Codeberg and Bitbucket remotes, and strip trailing slashes (#19).
